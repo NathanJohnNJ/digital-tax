@@ -7,6 +7,7 @@ import {
 } from '@/lib/hmrcTokens';
 import { buildFraudPreventionHeaders } from '../../../utils/buildFraudPreventionHeaders';
 import { isFraudClientData } from '../../../utils/hmrcFraudValidation';
+import { hmrcErrorResponse, isValidBusinessId, isValidNino, isValidTaxYear, readHmrcBody } from '../../../utils/hmrcValidation';
 
 type HmrcPeriod = {
   periodId?: string;
@@ -27,16 +28,6 @@ function isObligationGroup(
   return isRecord(value)
     && Array.isArray(value.obligationDetails)
     && value.obligationDetails.every(isRecord);
-}
-
-async function readJson(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (!text) return undefined;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
 }
 
 function messageFrom(body: unknown) {
@@ -60,23 +51,10 @@ class HmrcResponseError extends Error {
   constructor(
     readonly status: number,
     readonly body: unknown,
+    readonly correlationId: string | null = null,
   ) {
     super(messageFrom(body));
   }
-}
-
-async function hmrcErrorResponse(error: HmrcResponseError) {
-  if (error.status === 401) {
-    await markCurrentHmrcAuthorizationRequired();
-  }
-  console.error('HMRC quarterly update history request failed', {
-    status: error.status,
-    code: codeFrom(error.body),
-  });
-  return NextResponse.json(
-    { error: error.message, status: error.status, details: error.body },
-    { status: error.status },
-  );
 }
 
 function listObligations(body: unknown): Record<string, unknown>[] | undefined {
@@ -116,17 +94,13 @@ export async function POST(request: NextRequest) {
   }
 
   const { clientData, nino, businessId, taxYear } = input;
-  if (typeof nino !== 'string' || !/^[A-Z]{2}\d{6}[A-D]$/.test(nino)) {
+  if (!isValidNino(nino)) {
     return NextResponse.json({ error: 'A valid National Insurance number is required' }, { status: 400 });
   }
-  if (typeof businessId !== 'string' || !/^X[A-Z0-9]IS\d{11}$/.test(businessId)) {
+  if (!isValidBusinessId(businessId)) {
     return NextResponse.json({ error: 'A valid HMRC business ID is required' }, { status: 400 });
   }
-  if (typeof taxYear !== 'string') {
-    return NextResponse.json({ error: 'A valid tax year is required' }, { status: 400 });
-  }
-  const taxYearMatch = /^(\d{4})-(\d{2})$/.exec(taxYear);
-  if (!taxYearMatch || Number(taxYearMatch[2]) !== (Number(taxYearMatch[1]) + 1) % 100) {
+  if (!isValidTaxYear(taxYear)) {
     return NextResponse.json({ error: 'A valid tax year is required' }, { status: 400 });
   }
   if (!isFraudClientData(clientData)) {
@@ -152,13 +126,13 @@ export async function POST(request: NextRequest) {
     const summaryResponse = await fetch(`${HMRC_CONFIG.testApiUrl}${summaryPath}`, {
       headers: { Accept: 'application/vnd.hmrc.5.0+json', ...apiHeaders },
     });
-    const summaryBody = await readJson(summaryResponse);
+    const summaryBody = readHmrcBody(await summaryResponse.text());
 
     if (!summaryResponse.ok) {
       if (summaryResponse.status === 404 && isNotFound(summaryBody)) {
         return NextResponse.json({ updates: [] });
       }
-      return hmrcErrorResponse(new HmrcResponseError(summaryResponse.status, summaryBody));
+      throw new HmrcResponseError(summaryResponse.status, summaryBody, summaryResponse.headers.get('X-CorrelationId'));
     }
     if (!isRecord(summaryBody)) {
       console.error('HMRC quarterly update history returned an invalid summary response', {
@@ -175,13 +149,13 @@ export async function POST(request: NextRequest) {
     const obligationsResponse = await fetch(obligationUrl, {
       headers: { Accept: 'application/vnd.hmrc.3.0+json', ...apiHeaders },
     });
-    const obligationsBody = await readJson(obligationsResponse);
+    const obligationsBody = readHmrcBody(await obligationsResponse.text());
     let obligations: Record<string, unknown>[];
     if (!obligationsResponse.ok) {
       if (obligationsResponse.status === 404 && isNoObligationsFound(obligationsBody)) {
         obligations = [];
       } else {
-        return hmrcErrorResponse(new HmrcResponseError(obligationsResponse.status, obligationsBody));
+        throw new HmrcResponseError(obligationsResponse.status, obligationsBody, obligationsResponse.headers.get('X-CorrelationId'));
       }
     } else {
       const parsedObligations = listObligations(obligationsBody);
@@ -221,10 +195,10 @@ export async function POST(request: NextRequest) {
         `${HMRC_CONFIG.testApiUrl}/individuals/business/self-employment/${nino}/${businessId}/period/${taxYear}/${encodeURIComponent(period.periodId)}`,
         { headers: { Accept: 'application/vnd.hmrc.5.0+json', ...apiHeaders } },
       );
-      const detailBody = await readJson(detailResponse);
+      const detailBody = readHmrcBody(await detailResponse.text());
       if (!detailResponse.ok) {
         if (detailResponse.status === 404 && isNotFound(detailBody)) return null;
-        throw new HmrcResponseError(detailResponse.status, detailBody);
+        throw new HmrcResponseError(detailResponse.status, detailBody, detailResponse.headers.get('X-CorrelationId'));
       }
       if (!isRecord(detailBody)) {
         throw new HmrcResponseError(502, { message: 'HMRC returned an invalid period summary response' });
@@ -243,9 +217,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ updates });
   } catch (error) {
     if (error instanceof HmrcResponseError) {
-      return hmrcErrorResponse(error);
+      return await hmrcErrorResponse(
+        error.status, error.body, 'quarterly update history request', [nino, businessId, token],
+        error.correlationId, markCurrentHmrcAuthorizationRequired,
+      );
     }
-    console.error('HMRC quarterly update history request failed:', error);
+    console.error('HMRC quarterly update history request could not be completed', {
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    });
     return NextResponse.json({ error: 'Unable to retrieve submitted updates from HMRC' }, { status: 502 });
   }
 }

@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { auth0 } from '@/lib/auth0';
 import { requestAppAccessToken } from '@/app/actions/requestAppAccessToken';
 import { forwardHmrcResponse } from '@/app/api/utils/forwardHmrcResponse';
-import { readJsonRecord } from '@/app/api/utils/hmrcValidation';
+import { getSafeHmrcError, hmrcErrorResponse, readHmrcBody, readJsonRecord } from '@/app/api/utils/hmrcValidation';
 import { sandboxTestToolsEnabled } from '@/lib/hmrcSandboxTools';
 
 const individualServices = new Set([
@@ -51,7 +51,11 @@ export async function POST(req: NextRequest) {
   if(!cookieStore.has('application_access_token')){ 
     const tokenResult = await requestAppAccessToken();
     if (!tokenResult.ok) {
-      return Response.json({ status: tokenResult.status, body: tokenResult.body }, { status: tokenResult.status });
+      console.error('HMRC Sandbox application token request failed', { status: tokenResult.status });
+      return Response.json(
+        { ...getSafeHmrcError(tokenResult.body, [HMRC_CONFIG.clientId, HMRC_CONFIG.clientSecret]), status: tokenResult.status },
+        { status: tokenResult.status, headers: { 'Cache-Control': 'no-store' } },
+      );
     }
 
     const isSecureCookie = process.env.NODE_ENV !== "development";
@@ -80,7 +84,15 @@ export async function POST(req: NextRequest) {
       },
       body: JSON.stringify({ serviceNames: serviceNamesList })
     });
-    const forwarded = await forwardHmrcResponse(response, 'test-user creation', false);
+    if (!response.ok) {
+      const errorResponse = await hmrcErrorResponse(
+        response.status, readHmrcBody(await response.text()), 'test-user creation',
+        [token, HMRC_CONFIG.clientId, HMRC_CONFIG.clientSecret], response.headers.get('X-CorrelationId'),
+      );
+      errorResponse.headers.set('Cache-Control', 'no-store');
+      return errorResponse;
+    }
+    const forwarded = await forwardHmrcResponse(response, 'test-user creation');
     forwarded.headers.set('Cache-Control', 'no-store');
     return forwarded;
   } catch (error) {

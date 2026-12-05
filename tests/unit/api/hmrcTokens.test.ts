@@ -151,6 +151,15 @@ describe("per-user HMRC token storage and refresh", () => {
       ["42"],
     );
     expect(clientQueryMock).toHaveBeenCalledWith("COMMIT");
+
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: "private-refresh-token" }, { status: 400 }));
+      expect(await getCurrentHmrcAccessToken()).toMatchObject({ ok: false, status: 502 });
+      expect(JSON.stringify(log.mock.calls)).not.toContain("private-refresh-token");
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("does not refresh an access token that still has time remaining", async () => {

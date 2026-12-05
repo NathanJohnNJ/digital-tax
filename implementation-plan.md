@@ -1,4 +1,4 @@
-# Digital Tax: end-to-end implementation plan - 62/104 (60%) COMPLETED - 1/11 (9%) SECTIONS COMPLETED
+# Digital Tax: end-to-end implementation plan - 64/104 (62%) COMPLETED - 2/11 (18%) SECTIONS COMPLETED
 
 This is the canonical product implementation plan. Detailed record-keeping work is in [record-keeping-plan.md](./record-keeping-plan.md); completed and outstanding tests, their scope, and their prerequisites are tracked separately in [testing.md](./testing.md).
 
@@ -43,7 +43,7 @@ The in-scope journey is complete when:
 - [x] Confirm CSV as the preferred export format and a 50-entry recent activity view, while retaining source records and submission evidence for the required retention period.
 - [x] Establish a Supabase migration baseline for the existing remote schema without recreating `users` and reconcile remote history.
 
-## 1. Application and HMRC integration foundation - 24/26 COMPLETED
+## 1. Application and HMRC integration foundation - 26/26 COMPLETED
 
 ### Present
 
@@ -77,8 +77,10 @@ The in-scope journey is complete when:
 - [x] Configure the same stable `HMRC_TOKEN_ENCRYPTION_KEY` on the Raspberry Pi, as confirmed by the operator. Existing browser-cookie-only connections may need a one-time relink.
 - [x] Review remaining OAuth production concerns (including revocation behavior, deployment secret rotation, and live HMRC setup) before any production use. HMRC documents a 4-hour access-token lifetime and says refresh tokens stop working after 18 months; the app waits for HMRC rejection instead of assuming undocumented expiry semantics. Review and unresolved Production gates are recorded in [docs/dev/hmrc-oauth.mdx](./docs/dev/hmrc-oauth.mdx).
 - [x] Review current database routes and derive user identity from the Auth0 server session; new financial-data routes must use the same per-user authorization pattern.
-- [ ] Ensure any other server instances using the same token table use that same stable secret.
-- [ ] Add consistent request validation, HMRC error forwarding, safe logging, and operational diagnostics for any new record or HMRC routes.
+- [x] Confirm there are no other server instances using the token table, as confirmed by the operator. Configure the same stable secret on any future instance before it accesses the table.
+- [x] Add consistent request validation, HMRC error forwarding, safe logging, and operational diagnostics for the current record and HMRC routes; apply the documented standards to future routes.
+
+Annual payloads are validated at the server boundary by tax year; submission and history errors use sanitized forwarding and safe logs. Manual operator diagnostics are documented in [the operations guide](./ops/README.md#application-route-diagnostics). Automated monitoring, production operations, and deployed end-to-end verification remain open in sections 8–10 and [testing.md](./testing.md).
 
 References: [HMRC Income Tax MTD API catalogue](https://developer.service.hmrc.gov.uk/api-documentation/docs/api?filter=income-tax-mtd), [user-restricted OAuth guidance](https://developer.service.hmrc.gov.uk/api-documentation/docs/authorisation/user-restricted-endpoints), and the API-specific links in [api-versions.md](./api-versions.md).
 
@@ -124,6 +126,8 @@ HMRC reference: [Minimum functionality standards](https://developer.service.hmrc
 - [ ] Preserve the exact submitted payload and a stable snapshot/reference to the records and record versions that produced it; save HMRC response status and correlation metadata safely.
 - [ ] Handle duplicate/retry requests without accidental duplicate submissions or misleading success states.
 - [ ] Implement cumulative year-to-date reporting correctly: corrected digital records should feed into the next applicable update; support resending the fourth update when required before year-end adjustments.
+
+The current quarterly route rejects negative expenses and requires a 6 April cumulative start, although HMRC also documents negative expense values and calendar/commencement-date reporting periods. Resolve these limitations as part of the remaining reporting-period and cumulative work; the foundation check does not claim full quarterly coverage.
 
 References: [Obligations API](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/obligations-api/3.0), [Self Employment Business API](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/self-employment-business-api/5.0), [Property Business API v6.0](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/property-business-api/6.0), HMRC [minimum functionality standards](https://developer.service.hmrc.gov.uk/guides/income-tax-mtd-end-to-end-service-guide/documentation/how-to-integrate.html#minimum-functionality-standards), and GOV.UK [quarterly updates](https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/send-quarterly-updates).
 

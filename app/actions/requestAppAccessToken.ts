@@ -80,7 +80,9 @@ export async function requestAppAccessToken(scopes?: string): Promise<TokenReque
 
     return { ok: true, tokens: payload };
   } catch (err) {
-    console.error("Failed to parse token response:", err);
+    console.error("Failed to parse HMRC Sandbox token response", {
+      errorName: err instanceof Error ? err.name : "UnknownError",
+    });
     return { ok: false, status: 500, body: { error: "Invalid token response" } };
   }
 }

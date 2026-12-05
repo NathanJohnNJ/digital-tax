@@ -6,6 +6,7 @@ import {
 } from '@/lib/hmrcTokens';
 import { buildFraudPreventionHeaders } from '../../../utils/buildFraudPreventionHeaders';
 import { isFraudClientData } from '../../../utils/hmrcFraudValidation';
+import { hmrcErrorResponse, isValidBusinessId, isValidNino, isValidTaxYear, readHmrcBody, safeHmrcCorrelationId } from '../../../utils/hmrcValidation';
 
 const incomeFields = ['turnover', 'other', 'taxTakenOffTradingIncome'] as const;
 const expenseFields = [
@@ -42,7 +43,7 @@ function readAmounts(value: unknown, fields: readonly string[]): NumericObject |
   const amounts: NumericObject = {};
   for (const field of fields) {
     const amount = value[field];
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return undefined;
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0 || amount > 99999999999.99) return undefined;
     if (Math.abs(amount * 100 - Math.round(amount * 100)) > 0.000001) return undefined;
     amounts[field] = amount;
   }
@@ -61,13 +62,9 @@ function taxYearForDate(date: string) {
   return `${startYear}-${String(startYear + 1).slice(-2)}`;
 }
 
-function hmrcErrorMessage(body: unknown) {
-  if (isRecord(body) && typeof body.message === 'string') return body.message;
-  return 'HMRC quarterly update submission failed';
-}
-
 export async function POST(request: NextRequest) {
   let input: unknown;
+  let requestAttempted = false;
   try {
     input = await request.json();
   } catch {
@@ -79,16 +76,16 @@ export async function POST(request: NextRequest) {
   }
 
   const { clientData, nino, businessId, taxYear, periodStartDate, periodEndDate } = input;
-  if (typeof nino !== 'string' || !/^[A-Z]{2}\d{6}[A-D]$/.test(nino)) {
+  if (!isValidNino(nino)) {
     return NextResponse.json({ error: 'A valid National Insurance number is required' }, { status: 400 });
   }
-  if (typeof businessId !== 'string' || !/^X[A-Z0-9]IS\d{11}$/.test(businessId)) {
+  if (!isValidBusinessId(businessId)) {
     return NextResponse.json({ error: 'A valid HMRC business ID is required' }, { status: 400 });
   }
   if (!isIsoDate(periodStartDate) || !isIsoDate(periodEndDate) || periodStartDate > periodEndDate) {
     return NextResponse.json({ error: 'A valid reporting period is required' }, { status: 400 });
   }
-  if (typeof taxYear !== 'string' || taxYear !== taxYearForDate(periodEndDate)) {
+  if (!isValidTaxYear(taxYear) || taxYear !== taxYearForDate(periodEndDate)) {
     return NextResponse.json({ error: 'The tax year does not match the reporting period' }, { status: 400 });
   }
   if (!isFraudClientData(clientData)) {
@@ -126,13 +123,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Cumulative updates must start at the beginning of the tax year' }, { status: 400 });
   }
 
-  const fraudPreventionHeaders = await buildFraudPreventionHeaders(clientData, request);
-  const tokenResult = await getCurrentHmrcAccessToken();
-  if (!tokenResult.ok) {
-    return NextResponse.json({ error: tokenResult.error }, { status: tokenResult.status });
-  }
-  const token = tokenResult.accessToken;
-
   const isCumulative = Number(taxYear.slice(0, 4)) >= 2025;
   const endpoint = isCumulative
     ? `/individuals/business/self-employment/${nino}/${businessId}/cumulative/${taxYear}`
@@ -145,6 +135,13 @@ export async function POST(request: NextRequest) {
   };
 
   try {
+    const fraudPreventionHeaders = await buildFraudPreventionHeaders(clientData, request);
+    const tokenResult = await getCurrentHmrcAccessToken();
+    if (!tokenResult.ok) {
+      return NextResponse.json({ error: tokenResult.error }, { status: tokenResult.status });
+    }
+    const token = tokenResult.accessToken;
+    requestAttempted = true;
     const hmrcResponse = await fetch(`${HMRC_CONFIG.testApiUrl}${endpoint}`, {
       method: isCumulative ? 'PUT' : 'POST',
       headers: {
@@ -156,29 +153,36 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify(payload),
     });
 
-    const responseText = await hmrcResponse.text();
-    let responseBody: unknown = undefined;
-    if (responseText) {
-      try {
-        responseBody = JSON.parse(responseText);
-      } catch {
-        responseBody = responseText;
-      }
-    }
+    const responseBody = readHmrcBody(await hmrcResponse.text());
 
     if (!hmrcResponse.ok) {
-      if (hmrcResponse.status === 401) {
-        await markCurrentHmrcAuthorizationRequired();
-      }
-      return NextResponse.json(
-        { error: hmrcErrorMessage(responseBody), details: responseBody },
-        { status: hmrcResponse.status },
+      return await hmrcErrorResponse(
+        hmrcResponse.status, responseBody, 'quarterly update submission', [nino, businessId, token],
+        hmrcResponse.headers.get('X-CorrelationId'), markCurrentHmrcAuthorizationRequired,
       );
     }
 
+    if (isCumulative
+      ? hmrcResponse.status !== 204 || responseBody !== undefined
+      : hmrcResponse.status !== 200 || !isRecord(responseBody) || typeof responseBody.periodId !== 'string') {
+      console.error('HMRC quarterly update returned an unexpected success response', {
+        status: hmrcResponse.status,
+        correlationId: safeHmrcCorrelationId(hmrcResponse.headers.get('X-CorrelationId'), [nino, businessId, token]),
+      });
+      return NextResponse.json(
+        { error: 'HMRC returned an unexpected response. Check whether the update was received before retrying.' },
+        { status: 502 },
+      );
+    }
     return NextResponse.json({ success: true, response: responseBody }, { status: 200 });
   } catch (error) {
-    console.error('HMRC quarterly update submission failed:', error);
-    return NextResponse.json({ error: 'Unable to reach HMRC' }, { status: 502 });
+    console.error('HMRC quarterly update submission could not be completed', {
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    });
+    return NextResponse.json({
+      error: requestAttempted
+        ? 'The quarterly update outcome is unknown. Check whether HMRC received it before retrying.'
+        : 'Unable to reach HMRC',
+    }, { status: 502 });
   }
 }

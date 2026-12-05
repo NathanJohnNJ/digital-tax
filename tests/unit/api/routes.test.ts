@@ -191,7 +191,7 @@ describe('API route handlers', () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.mocked(fetch).mockResolvedValueOnce(createHmrcResponse(hmrcError, 404, {
       'Content-Type': 'application/json',
-      'X-CorrelationId': 'correlation-123'
+      'X-CorrelationId': 'c75f40a6-a3df-4429-a697-471eeec46435'
     }));
     const errorResponse = await businessDetailsPost(createPostRequest('http://localhost/api/business-details', {
       clientData: {}, nino: 'AB123456C', businessID: 'XBIS00000000000'
@@ -202,10 +202,10 @@ describe('API route handlers', () => {
       status: 404,
       details: hmrcError
     });
-    expect(errorResponse.headers.get('X-CorrelationId')).toBe('correlation-123');
+    expect(errorResponse.headers.get('X-CorrelationId')).toBe('c75f40a6-a3df-4429-a697-471eeec46435');
     expect(consoleError).toHaveBeenCalledWith('HMRC business details request failed', {
       status: 404,
-      correlationId: 'correlation-123',
+      correlationId: 'c75f40a6-a3df-4429-a697-471eeec46435',
       code: 'MATCHING_RESOURCE_NOT_FOUND',
     });
     consoleError.mockRestore();
