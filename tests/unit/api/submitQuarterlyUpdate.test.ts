@@ -102,4 +102,58 @@ describe('quarterly update income schema by tax year', () => {
     expect(response.status).toBe(400);
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it('rejects amounts above the HMRC maximum before calling HMRC', async () => {
+    const response = await post(postRequest(submission('2025-26', {
+      turnover: 100000000000, other: 0, taxTakenOffTradingIncome: 0,
+    })));
+    expect(response.status).toBe(400);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('accepts the documented empty 204 cumulative submission response', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const response = await post(postRequest(submission('2025-26', {
+      turnover: 1200, other: 50, taxTakenOffTradingIncome: 0,
+    })));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true });
+  });
+
+  it('does not report success for an unexpected cumulative response', async () => {
+    const response = await post(postRequest(submission('2025-26', {
+      turnover: 1200, other: 50, taxTakenOffTradingIncome: 0,
+    })));
+    expect(response.status).toBe(502);
+    expect((await response.json()).error).toContain('before retrying');
+  });
+
+  it('preserves upstream errors without returning or logging sensitive details', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+      code: 'INVALID_REQUEST', message: 'Invalid AA123456A', private: 'sandbox-access-token',
+    }, { status: 400 }));
+    const response = await post(postRequest(submission('2025-26', {
+      turnover: 1200, other: 50, taxTakenOffTradingIncome: 0,
+    })));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'Invalid [redacted]', status: 400,
+      details: { code: 'INVALID_REQUEST', message: 'Invalid [redacted]' },
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toContain('sandbox-access-token');
+    log.mockRestore();
+  });
+
+  it('warns that a failed submission request may have been received by HMRC', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('private upstream details'));
+    const response = await post(postRequest(submission('2025-26', {
+      turnover: 1200, other: 50, taxTakenOffTradingIncome: 0,
+    })));
+    expect(response.status).toBe(502);
+    expect((await response.json()).error).toContain('before retrying');
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private upstream details');
+    log.mockRestore();
+  });
 });

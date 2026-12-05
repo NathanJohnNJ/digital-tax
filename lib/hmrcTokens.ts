@@ -242,7 +242,11 @@ async function refreshHmrcTokens(
 
     if (!response.ok) {
       const errorCode = getOAuthErrorCode(body);
-      console.error("HMRC token refresh failed", { userId, status: response.status, errorCode });
+      console.error("HMRC token refresh failed", {
+        userId,
+        status: response.status,
+        errorCode: errorCode === "invalid_grant" ? errorCode : undefined,
+      });
       if (errorCode === "invalid_grant") {
         await client.query(
           `

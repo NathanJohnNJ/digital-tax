@@ -61,13 +61,15 @@ This is the single checklist for testing and verification moved from the [implem
 - [x] Cover allowlisted Sandbox test-user tools, their production-mode opt-in, application-token requests and relevant failure responses with automated mocks.
 - [x] On 16 November 2026, the then-current working tree passed 147 automated tests, TypeScript checks and a production build. This is historical evidence, not a release-candidate pass.
 - [ ] Add or complete unit tests for field and category validation, allowable/disallowable treatment, restricted finance costs, accounting bases, money representation, rounding and conversion, tax-year and period boundaries, totals, record versioning and export serialization. Test the chosen money representation before relying on it for persistence.
-- [ ] Add or complete route tests for authentication, per-user/per-business isolation, validation, import preview/commit, history, edits and deletion, export completeness, persistence failures and submission snapshots.
+- [ ] Add or complete route tests for authentication, per-user/per-business isolation, validation (including tax-year-specific annual submission payloads), import preview/commit, history, edits and deletion, export completeness, persistence failures and submission snapshots.
 - [ ] Test ownership checks for list, read, update, delete, history, import and export, including attempts to access another user's business or records.
 - [ ] Verify record operations against isolated database fixtures, including persistence, version conflicts, history, business ownership and cross-user isolation.
 - [ ] Test export completeness against database fixtures, business/year/date filters, special characters, empty results, large exports and cross-user isolation.
 - [ ] Check that failed database writes, HMRC failures and partial imports are reported accurately and do not appear successful.
 
-Existing automated tests live under [`tests/unit`](./tests/unit) and [`tests/component`](./tests/component). The latest run used `./node_modules/.bin/vitest run`, `./node_modules/.bin/tsc --noEmit` and `npm run build`; the package manifest does not currently declare a test script or Vitest dependency, so a fresh installation must first have the required test tooling available.
+Existing automated tests live under [`tests/unit`](./tests/unit) and [`tests/component`](./tests/component). On 16 November 2026 the current working tree passed 188 tests with `./node_modules/.bin/vitest run` and passed `./node_modules/.bin/tsc --noEmit`; this run did not include a production build. The package manifest does not currently declare a test script or Vitest dependency, so a fresh installation must first have the required test tooling available.
+
+The annual route now has mocked server-boundary cases covering the four tax-year schema variants, monetary limits, building details, incompatible fields, and safe upstream errors. This does not complete the broader route, database, or live Sandbox checks above and below.
 
 ## 4. HMRC Sandbox route and journey matrix - 0/8 COMPLETED
 

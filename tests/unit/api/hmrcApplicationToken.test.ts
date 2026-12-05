@@ -50,4 +50,15 @@ describe('HMRC Sandbox application token', () => {
       body: { error: 'Unable to reach HMRC Sandbox' },
     });
   });
+
+  it('does not log a malformed token response', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('private-token-value')));
+      expect(await requestAppAccessToken()).toMatchObject({ ok: false });
+      expect(JSON.stringify(log.mock.calls)).not.toContain('private-token-value');
+    } finally {
+      log.mockRestore();
+    }
+  });
 });

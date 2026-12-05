@@ -49,3 +49,20 @@ On 16 November 2026, the operator confirmed a manual service run succeeded, enab
 ## Recovery verification
 
 Run `restic check` against the mounted repository and test a restore to an isolated disposable database, never to the shared live database. Compare schema, permissions, row-level security, migration history and representative data, and verify that the application can use the restored data. Restore requires compatible PostgreSQL tools, roles/extensions and dependencies that are not included in this partial dump; follow the current Supabase recovery guidance and verify the actual target before running any restore. Record the result in [the testing plan](../testing.md). Do not mark recovery complete based only on a successful backup or `restic check`.
+
+## Application route diagnostics
+
+These are manual diagnostics for the current Pi/PM2 Sandbox deployment, not automated monitoring or production-readiness evidence. Log access must be restricted to trusted operators. Do not paste logs into chat or tickets without reviewing and redacting them: other software, older application versions, proxy access logs, and HMRC fraud-header diagnostics may contain sensitive data. Never share credentials, tokens, NI numbers, record contents, or fraud-header values. HMRC says not to send fraud-prevention API logs to HMRC.
+
+1. Sign in to the Pi as the user that runs PM2. Run `pm2 list` to identify the application name and check whether it is online and restarting. Do not run or share `pm2 env` or other environment dumps.
+2. Replace `<app-name>` below with that name and inspect the recent error log locally:
+
+   ```sh
+   pm2 logs <app-name> --err --lines 100 --nostream
+   ```
+
+3. Look for `Digital record ... failed`, `HMRC ... failed`, `could not be completed`, or `invalid success response`. Record only the operation, time if available, HTTP status, safe HMRC error code and UUID-shaped correlation ID. A record database error is reported to the user as a failure; investigate database availability and permissions without copying queries, row data, or connection strings. An HMRC 401 may require the user to relink; other 4xx responses need the safe error and current HMRC contract checked. Repeated 5xx or network failures warrant checking service availability and the Pi's network.
+4. If a submission response is unexpected or the connection fails after sending a request, its outcome is unknown. Retrieve the relevant summary or history and confirm the HMRC state before retrying; do not assume that a 502 means the submission failed.
+5. After an application deployment, confirm that PM2 captures error output and that an authorized operator can read it using the command above. Use a disposable Sandbox account and an approved failure scenario for an end-to-end check; do not manufacture failures using customer records or tokens. Record only safe evidence in [the testing plan](../testing.md).
+
+PM2 logs may lack timestamps unless configured, may contain output from other application paths, and can grow without a retention policy. Establish protected log retention, monitoring and alerts, access auditing, incident response, and support procedures before Production. These are still open in the implementation and record-keeping plans. See [PM2 log management](https://pm2.keymetrics.io/docs/usage/log-management/) for its options.

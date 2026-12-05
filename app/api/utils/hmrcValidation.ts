@@ -39,7 +39,7 @@ export function isValidTaxYear(value: unknown): value is string {
   );
 }
 
-function isIsoDate(value: unknown): value is string {
+export function isIsoDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
@@ -275,8 +275,11 @@ function sanitizeMessage(value: string, identifiers: string[]): string {
 function getHmrcErrorDetails(body: unknown, identifiers: string[]): JsonRecord | undefined {
   if (!isRecord(body)) return undefined;
 
+  const isSafeCode = (code: unknown): code is string =>
+    typeof code === 'string' && /^[A-Z0-9_]{1,100}$/.test(code)
+    && sanitizeMessage(code, identifiers) === code;
   const details: JsonRecord = {};
-  if (typeof body.code === 'string' && /^[A-Z0-9_]{1,100}$/.test(body.code)) {
+  if (isSafeCode(body.code)) {
     details.code = body.code;
   }
   if (typeof body.message === 'string') {
@@ -286,7 +289,7 @@ function getHmrcErrorDetails(body: unknown, identifiers: string[]): JsonRecord |
     const errors = body.errors.slice(0, 20).flatMap((detail) => {
       if (!isRecord(detail)) return [];
       const safeDetail: JsonRecord = {};
-      if (typeof detail.code === 'string' && /^[A-Z0-9_]{1,100}$/.test(detail.code)) {
+      if (isSafeCode(detail.code)) {
         safeDetail.code = detail.code;
       }
       if (typeof detail.message === 'string') {
@@ -319,6 +322,34 @@ export function getSafeHmrcError(body: unknown, identifiers: string[] = []): {
   };
 }
 
+export function safeHmrcCorrelationId(value: string | null, identifiers: string[] = []): string | undefined {
+  return value && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
+    && !identifiers.some((identifier) => identifier && value.includes(identifier))
+    ? value : undefined;
+}
+
+export async function hmrcErrorResponse(
+  status: number,
+  body: unknown,
+  operation: string,
+  identifiers: string[] = [],
+  correlationId: string | null = null,
+  onUnauthorized?: () => Promise<void>,
+): Promise<Response> {
+  if (status === 401) await onUnauthorized?.();
+  const safeError = getSafeHmrcError(body, identifiers);
+  const safeCorrelationId = safeHmrcCorrelationId(correlationId, identifiers);
+  console.error(`HMRC ${operation} failed`, {
+    status,
+    correlationId: safeCorrelationId,
+    code: safeError.details?.code,
+  });
+  return Response.json(
+    { ...safeError, status },
+    { status, headers: safeCorrelationId ? { 'X-CorrelationId': safeCorrelationId } : undefined },
+  );
+}
+
 export async function forwardValidatedHmrcResponse(
   response: Response,
   operation: string,
@@ -328,26 +359,11 @@ export async function forwardValidatedHmrcResponse(
   onUnauthorized?: () => Promise<void>,
 ): Promise<Response> {
   const body = readHmrcBody(await response.text());
-  const correlationId = response.headers.get('X-CorrelationId');
+  const correlationId = safeHmrcCorrelationId(response.headers.get('X-CorrelationId'), identifiers);
   const headers = correlationId ? { 'X-CorrelationId': correlationId } : undefined;
 
   if (!response.ok) {
-    if (response.status === 401) await onUnauthorized?.();
-    const safeError = getSafeHmrcError(body, identifiers);
-    const code = safeError.details?.code;
-    console.error(`HMRC ${operation} failed`, {
-      status: response.status,
-      correlationId: correlationId ?? undefined,
-      code,
-    });
-    return Response.json(
-      {
-        error: safeError.error,
-        status: response.status,
-        ...(safeError.details ? { details: safeError.details } : {}),
-      },
-      { status: response.status, headers },
-    );
+    return hmrcErrorResponse(response.status, body, operation, identifiers, correlationId ?? null, onUnauthorized);
   }
 
   if (response.status !== expectedStatus || !isValidResponse(body)) {

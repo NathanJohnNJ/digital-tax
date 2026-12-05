@@ -51,6 +51,12 @@ The API versions currently used by the HMRC routes, their Sandbox status, and th
 
 These routes call HMRC's test API. The annual summary route does not implement a complete Self Assessment return or final declaration.
 
+The current quarterly form and route support a narrower set of cases than HMRC: they require all displayed amount fields, reject negative expenses, and require a 6 April start for cumulative updates. HMRC's schema and rules also cover negative expenses and calendar or commencement-date periods. Broader reporting-period and record-derived submission support remains open in the implementation plan.
+
+For Self Employment Business v5.0, annual retrieval accepts HMRC's documented `MATCHING_RESOURCE_NOT_FOUND` 404 as no submission; other errors retain their status and safe error details. Annual submissions and cumulative quarterly updates require HMRC's 204 success response; earlier period submissions require a 200 response with a period ID. Unexpected submission responses and transport failures after a submission attempt are reported as uncertain outcomes rather than confirmed submissions; check HMRC before retrying.
+
+The annual route validates the request at the server boundary against the documented 2023–24 and earlier, 2024–25, 2025–26, and 2026–27 onward field variants, including monetary ranges and precision, building allowances, non-financial fields, and allowance and transition-profit combinations. It rejects unknown fields rather than forwarding them. The 2026–27 first-year plant and machinery allowance is currently a Sandbox test field; review its availability before Production. This validation does not replace HMRC's eligibility, amendment-window, or other upstream checks. Keep the form and server validator aligned when the [HMRC contract](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/self-employment-business-api/5.0/oas/page) changes.
+
 <br></br>
 
 ---
@@ -76,6 +82,8 @@ The digital-records migration has been applied to the linked Supabase project. S
 
 - `POST /api/hmrc/applicationRestrictedAuth/createTestUser` requests an HMRC Sandbox individual test user using Create Test User v1.0. The services-list action uses the same application-restricted API. Both call only `test-api.service.hmrc.gov.uk` with an application token and require a signed-in email in `TESTING_ALLOWED_USER_EMAILS` (comma-separated). Production-mode deployments also require the server-only `HMRC_ENABLE_SANDBOX_TEST_TOOLS=true` opt-in; it defaults to disabled. Configure these in the Pi's protected PM2 environment and restart the process with its updated environment. Do not expose the opt-in or credentials to the browser. The returned test-user password is sensitive; store it securely and do not share it.
 - `POST /api/hmrc/fraud/test` forwards fraud-prevention headers to HMRC Sandbox's `GET /test/fraud-prevention-headers/validate` endpoint.
-- HMRC errors are returned with an error message and, where available, the upstream status. Network failures are handled by the route, but response shapes are not yet a versioned public contract.
+- HMRC errors are returned with an error message and, where available, the upstream status. Network failures are handled by the route, but response shapes are not yet a versioned public contract. Test-user creation and application-token errors remove unsafe fields; successful test-user responses contain sensitive credentials and are returned only to an allowlisted tester.
+- Submission and history error logs record safe status, error code and correlation ID rather than upstream bodies or exception messages. Correlation IDs are included only when UUID-shaped and not an identifier or token, so unusual upstream IDs are omitted. The Sandbox fraud-header validator returns HMRC's response to the allowlisted tester but does not log the response body.
+- Follow the [operational diagnostics runbook](../../ops/README.md#application-route-diagnostics) to inspect these errors and record-route failures without sharing sensitive logs. Automatic alerts and production monitoring remain separate outstanding work.
 
-`app/api/hmrc/userRestrictedAuth/helper.ts` is shared route code, not an endpoint: only files named `route.ts` expose App Router routes.
+For new record routes, use the authenticated user and owned business checks, validate untrusted input at the server boundary, and log failures through the existing record-route helper without logging payloads. For new HMRC routes, verify the current API contract, validate identifiers and bodies, derive trusted headers server-side, forward safe upstream errors with their status, and validate success responses. Add focused tests and update this document.

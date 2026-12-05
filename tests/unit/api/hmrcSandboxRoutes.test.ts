@@ -173,8 +173,8 @@ describe('HMRC Sandbox support routes', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('preserves test-user creation errors without logging the response body', async () => {
-    const errorBody = { code: 'INVALID_REQUEST', message: 'Requested service is unavailable' };
+  it('preserves test-user error status while removing sensitive response fields', async () => {
+    const errorBody = { code: 'INVALID_REQUEST', message: 'Requested service is unavailable', token: 'test-access-token' };
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.mocked(fetch).mockResolvedValueOnce(hmrcResponse(errorBody, 400));
 
@@ -183,10 +183,34 @@ describe('HMRC Sandbox support routes', () => {
     }));
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual(errorBody);
-    expect(consoleError).toHaveBeenCalledWith('HMRC test-user creation failed', {
-      status: 400,
+    expect(await response.json()).toEqual({
+      error: errorBody.message, status: 400,
+      details: { code: errorBody.code, message: errorBody.message },
     });
+    expect(consoleError).toHaveBeenCalledWith('HMRC test-user creation failed', {
+      status: 400, correlationId: undefined, code: 'INVALID_REQUEST',
+    });
+  });
+
+  it('returns a safe application-token error to both Sandbox tools', async () => {
+    const { requestAppAccessToken } = await import('@/app/actions/requestAppAccessToken');
+    cookieStore.has.mockReturnValue(false);
+    vi.mocked(requestAppAccessToken).mockResolvedValue({
+      ok: false, status: 403, body: { error: 'invalid_client', client_secret: 'private-secret' },
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const response = await createTestUserPost(postRequest('http://localhost/api/test-user', {
+        serviceNamesList: ['self-assessment'],
+      }));
+      const result = await getServicesAction();
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: 'invalid_client', status: 403 });
+      expect(result).toEqual({ ok: false, status: 403, error: 'invalid_client' });
+      expect(JSON.stringify(log.mock.calls)).not.toContain('private-secret');
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it('reports a Sandbox network failure without leaking its details', async () => {
@@ -203,8 +227,8 @@ describe('HMRC Sandbox support routes', () => {
     });
   });
 
-  it('preserves fraud-header validation errors and logs HMRC response details', async () => {
-    const errorBody = { code: 'INVALID_HEADERS', message: 'A fraud-prevention header is invalid' };
+  it('preserves fraud-header validation errors without logging the response body', async () => {
+    const errorBody = { code: 'INVALID_HEADERS', message: 'A fraud-prevention header is invalid', value: 'sensitive-header' };
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.mocked(fetch).mockResolvedValueOnce(hmrcResponse(errorBody, 400));
 
@@ -216,7 +240,6 @@ describe('HMRC Sandbox support routes', () => {
     expect(await response.json()).toEqual(errorBody);
     expect(consoleError).toHaveBeenCalledWith('HMRC fraud-header validation failed', {
       status: 400,
-      body: JSON.stringify(errorBody),
     });
   });
 

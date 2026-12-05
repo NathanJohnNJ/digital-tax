@@ -1,4 +1,4 @@
-# Digital records: implementation from inception to release - 49/85 (58%) COMPLETED - 1/8 (13%) SECTIONS COMPLETED
+# Digital records: implementation from inception to release - 50/85 (59%) COMPLETED - 1/8 (13%) SECTIONS COMPLETED
 
 This is the detailed delivery plan for the digital-records, user history, and export milestones in the [canonical implementation plan](./implementation-plan.md). The goal is for users to keep records in Digital Tax, review their history, and export their data. Quarterly figures should be traceable to those records rather than silently re-keyed. Completed and outstanding verification checkpoints are in [testing.md](./testing.md).
 
@@ -77,7 +77,7 @@ Tax-year boundary: Self Employment Business v5.0 and Property Business v6.0 cumu
 
 HMRC's 2026–27 release also documents an optional `adjustmentToProfitsForClass4` change on self-employment annual submissions; this is an annual adjustment field, not a new digital transaction category. Property Business API contract changes must be rechecked before implementation and release.
 
-## Phase 2 — Secure data and persistence design - 10/17 COMPLETED
+## Phase 2 — Secure data and persistence design - 11/17 COMPLETED
 
 - [x] Inspect the existing `users` table schema and identify `users.id` as the primary key. New record/business rows should reference this key; resolve the authenticated Auth0 identity on the server and never accept a submitted user ID as authority.
 - [x] Confirmed deployed `DB_CONNECTION_STRING` uses the stated Supabase project and the desired first-login provisioning behavior.
@@ -89,6 +89,7 @@ HMRC's 2026–27 release also documents an optional `adjustmentToProfitsForClass
 - [x] Reconcile Supabase CLI migration tracking; the baseline is recorded remotely.
 - [x] Generate and configure a base64-encoded 32-byte key as `HMRC_TOKEN_ENCRYPTION_KEY` in this development environment's ignored `.env`.
 - [x] Configure the same key on the Raspberry Pi, as confirmed by the operator.
+- [x] Confirm there are no other server instances using this token table, as confirmed by the operator. Configure the same stable key on any future instance before it accesses the table.
 - [ ] Design a Supabase CLI migration strategy for the existing PostgreSQL database, including baseline/synchronization of the pre-existing remote schema, migration ordering, rollback/recovery, constraints, indexes, and deployment procedure. Supabase warns against changing the remote schema outside migrations after migration tracking is established.
 - [ ] Define the minimum data model for:
   - An Auth0 `sub` link to the existing `users.id`, with idempotent first-login provisioning.
@@ -103,7 +104,6 @@ HMRC's 2026–27 release also documents an optional `adjustmentToProfitsForClass
 - [ ] Add server-side types, category mapping, tax-year/period helpers, and validation reused by routes and submission calculations.
 - [ ] Ensure access control, backups, encryption, and logging practices are appropriate for financial and potentially personal data.
 - [ ] Before production records are entered, provide a recovery path. Supabase's [backup guidance](https://supabase.com/docs/guides/platform/backups) recommends regular CLI database dumps and off-site backups for Free projects; arrange protected storage, automation, and retention. Do not store production dumps in the source repository.
-- [ ] Ensure any other server environments using this token table use the same key. Do not commit it or replace it without first re-encrypting stored tokens.
 
 **Exit criteria:** a reviewed schema and migration plan exist; cross-user access is prevented by server-side checks and tests.
 

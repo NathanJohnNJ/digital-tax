@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { auth0 } from '@/lib/auth0';
 import { requestAppAccessToken } from './requestAppAccessToken';
 import { sandboxTestToolsEnabled } from '@/lib/hmrcSandboxTools';
+import { getSafeHmrcError } from '@/app/api/utils/hmrcValidation';
 
 export type ServiceItem = {
   key: string;
@@ -43,7 +44,11 @@ export async function getServicesAction(): Promise<ServicesActionResult> {
     const tokenResult = await requestAppAccessToken();
     if (!tokenResult.ok) {
       console.error('Failed to fetch HMRC Sandbox application token', { status: tokenResult.status });
-      return { ok: false, status: tokenResult.status, error: typeof tokenResult.body === 'string' ? tokenResult.body : JSON.stringify(tokenResult.body ?? { error: 'Unable to fetch application token' }) };
+      return {
+        ok: false,
+        status: tokenResult.status,
+        error: getSafeHmrcError(tokenResult.body, [HMRC_CONFIG.clientId, HMRC_CONFIG.clientSecret]).error,
+      };
     }
 
     const isSecureCookie = process.env.NODE_ENV !== "development";
@@ -80,6 +85,7 @@ export async function getServicesAction(): Promise<ServicesActionResult> {
   }
 
   if (!res.ok) {
+    console.error('HMRC Sandbox services request failed', { status: res.status });
     return { ok: false, status: res.status, error: `Services request failed with status ${res.status}` };
   }
 
@@ -87,6 +93,7 @@ export async function getServicesAction(): Promise<ServicesActionResult> {
     const response = await res.json();
     const services = Array.isArray(response) ? response as ServiceItem[] : [];
     if (!Array.isArray(response)) {
+      console.error('HMRC Sandbox services returned an invalid success response', { status: res.status });
       return { ok: false, status: 500, error: 'Unexpected services response format' };
     }
     return { ok: true, services };

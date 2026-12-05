@@ -92,6 +92,18 @@ describe('quarterly update history upstream outcomes', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('removes sensitive details from upstream errors', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(hmrcResponse({
+      code: 'SERVICE_UNAVAILABLE', message: 'Failure for AA123456A', private: 'sandbox-access-token',
+    }, 503));
+    const response = await post(postRequest());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: 'Failure for [redacted]', status: 503,
+      details: { code: 'SERVICE_UNAVAILABLE', message: 'Failure for [redacted]' },
+    });
+  });
+
   it('returns an empty obligations list for the documented no-obligations response', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(summaryResponse())

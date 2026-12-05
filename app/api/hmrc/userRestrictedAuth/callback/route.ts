@@ -39,8 +39,7 @@ export async function GET(req: NextRequest) {
   cookieStore.delete("code");
 
   if (authError) {
-    const errorCode = req.nextUrl.searchParams.get("error_code");
-    console.error("HMRC authorization was denied", { error: authError, errorCode });
+    console.error("HMRC authorization was denied");
     return Response.json({ error: "HMRC authorization was not completed. Please try linking again." }, { status: 400 });
   }
 

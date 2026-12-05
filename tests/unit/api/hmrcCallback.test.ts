@@ -83,4 +83,18 @@ describe("HMRC authorization callback", () => {
     expect(requestUserAccessTokenMock).not.toHaveBeenCalled();
     expect(saveHmrcTokensMock).not.toHaveBeenCalled();
   });
+
+  it("does not log untrusted denial parameters", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const request = new NextRequest(
+        `http://localhost/api/hmrc/userRestrictedAuth/callback?error=secret-value&error_code=private-data&state=${state}`,
+      );
+      expect((await get(request)).status).toBe(400);
+      expect(JSON.stringify(log.mock.calls)).not.toContain("secret-value");
+      expect(JSON.stringify(log.mock.calls)).not.toContain("private-data");
+    } finally {
+      log.mockRestore();
+    }
+  });
 });
