@@ -9,10 +9,11 @@ type QuarterlyProps = {
   businessId: string
   nino: string
   year: string
+  businessType?: string
 }
 
 export default function Quarterly(props: QuarterlyProps){
-  const { businessId, nino, year } = props;
+  const { businessId, nino, year, businessType } = props;
   const [ quarterlyObligations, setQuarterlyObligations ] = useState<QuarterlyObligations>();
   const [ error, setError ] = useState<string>();
 
@@ -31,11 +32,29 @@ export default function Quarterly(props: QuarterlyProps){
             nino: nino,
             businessId: businessId,
             clientData: clientData,
-            taxYear: year
+            taxYear: year,
+            ...(businessType && { businessType })
           })
         });
         if (!req.ok) {
-          if (active) setError('Unable to load quarterly obligations. Please try again.');
+          let message = 'Unable to load quarterly obligations. Please try again.';
+          if (req.status === 404) {
+            let code: unknown;
+            try {
+              const body = await req.json();
+              code = body?.details?.code;
+            } catch {
+              // A missing or malformed error body does not establish why it failed.
+            }
+            if (code === 'NO_OBLIGATIONS_FOUND') {
+              message = 'HMRC Sandbox returned no obligations for these filters. This does not confirm whether the business has obligations.';
+            } else if (code === 'MATCHING_RESOURCE_NOT_FOUND') {
+              message = 'HMRC Sandbox could not find the requested income source in this scenario. This does not confirm whether the business has obligations.';
+            } else {
+              message = 'The quarterly obligations request returned HTTP 404. This does not confirm whether the business has obligations.';
+            }
+          }
+          if (active) setError(message);
           return;
         }
         const obligations = await req.json() as QuarterlyObligations;
@@ -51,13 +70,15 @@ export default function Quarterly(props: QuarterlyProps){
     }
     getQuarterlyObligations();
     return () => { active = false; };
-  }, [year, nino, businessId])
+  }, [year, nino, businessId, businessType])
 
   return(
     <div className="">
+      <p className="my-3 text-sm text-gray-700">HMRC Sandbox uses simulated quarterly obligations with fixed test business IDs. They may not match your stateful test business or its submission history. Check reporting dates and obligations separately; the navigation links below are not obligations.</p>
       {error && <p role="alert">{error}</p>}
       { quarterlyObligations &&
         <div className="p-2 m-4 flex flex-col">
+          {quarterlyObligations.obligations.every((business) => business.obligationDetails.length === 0) && <p>No quarterly obligations were returned in this Sandbox response. This does not confirm whether the business has obligations.</p>}
           {quarterlyObligations.obligations.flatMap((business) => business.obligationDetails).map((obligation) => (
             <div key={`${obligation.periodStartDate}-${obligation.periodEndDate}`} className="flex items-center justify-between gap-3 border-b border-sky-100 py-4">
               <div className="mr-4">
@@ -76,6 +97,8 @@ export default function Quarterly(props: QuarterlyProps){
                   query: {
                     nino: nino,
                     businessId: businessId,
+                    taxYear: year,
+                    ...(businessType && { businessType }),
                     startDate: obligation.periodStartDate,
                     endDate: obligation.periodEndDate
                   }

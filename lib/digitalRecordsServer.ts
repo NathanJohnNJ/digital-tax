@@ -7,7 +7,7 @@ import type { RecordBusinessType } from "@/lib/digitalRecords";
 export const RECORD_COLUMNS = `
   id::text AS id,
   record_business_id::text AS "recordBusinessId",
-  record_date AS "recordDate",
+  record_date::text AS "recordDate",
   record_type AS "recordType",
   category,
   description,
@@ -15,7 +15,7 @@ export const RECORD_COLUMNS = `
   source_currency AS "sourceCurrency",
   amount_gbp::text AS "amountGbp",
   exchange_rate::text AS "exchangeRate",
-  exchange_rate_date AS "exchangeRateDate",
+  exchange_rate_date::text AS "exchangeRateDate",
   exchange_rate_source AS "exchangeRateSource",
   foreign_property_id::text AS "foreignPropertyId",
   foreign_property_country_code AS "foreignPropertyCountryCode",

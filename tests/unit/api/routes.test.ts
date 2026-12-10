@@ -124,6 +124,39 @@ describe('API route handlers', () => {
     expect(new Headers(options?.headers).get('Gov-Test-Scenario')).toBe('DYNAMIC');
   });
 
+  it.each(['uk-property', 'foreign-property'])('requests quarterly obligations for %s', async (businessType) => {
+    vi.mocked(fetch).mockResolvedValueOnce(createHmrcResponse({ obligations: [{
+      typeOfBusiness: businessType, businessId: 'XBIS12345678901',
+      obligationDetails: [{ periodStartDate: '2025-04-06', periodEndDate: '2025-07-05', dueDate: '2025-08-05', status: 'open' }],
+    }] }));
+    const response = await quarterlyObligationsPost(createPostRequest('http://localhost/api/quarterly', {
+      clientData: {}, nino: 'AB123456C', businessId: 'XBIS12345678901', taxYear: '2025-26', businessType,
+    }));
+    expect(response.status).toBe(200);
+    expect(new URL(String(vi.mocked(fetch).mock.calls[0][0])).searchParams.get('typeOfBusiness')).toBe(businessType);
+  });
+
+  it('does not present a dynamic response for a different business as the requested obligations', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.mocked(fetch).mockResolvedValueOnce(createHmrcResponse({ obligations: [{
+      typeOfBusiness: 'self-employment', businessId: 'XBIS00000000000',
+      obligationDetails: [{ periodStartDate: '2025-04-06', periodEndDate: '2025-07-05', dueDate: '2025-08-05', status: 'open' }],
+    }] }));
+    const response = await quarterlyObligationsPost(createPostRequest('http://localhost/api/obligations', {
+      clientData: {}, nino: 'AB123456C', businessId: 'XBIS12345678901', taxYear: '2025-26',
+    }));
+    expect(response.status).toBe(502);
+    vi.restoreAllMocks();
+  });
+
+  it('rejects invalid quarterly business types before calling HMRC', async () => {
+    const response = await quarterlyObligationsPost(createPostRequest('http://localhost/api/quarterly', {
+      clientData: {}, nino: 'AB123456C', businessId: 'XBIS12345678901', taxYear: '2025-26', businessType: '../property',
+    }));
+    expect(response.status).toBe(400);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('returns HMRC quarterly errors with their upstream status', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(createHmrcResponse({ message: 'Not authorised' }, 403));
 
@@ -137,6 +170,18 @@ describe('API route handlers', () => {
       status: 403,
       details: { message: 'Not authorised' }
     });
+  });
+
+  it.each(['NO_OBLIGATIONS_FOUND', 'MATCHING_RESOURCE_NOT_FOUND'])('preserves HMRC quarterly 404 code %s without fabricating obligations or retrying', async (code) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.mocked(fetch).mockResolvedValueOnce(createHmrcResponse({ code, message: 'Not found' }, 404));
+    const response = await quarterlyObligationsPost(createPostRequest('http://localhost/api/quarterly', {
+      clientData: {}, nino: 'AB123456C', businessId: 'XAIS99999999999', businessType: 'self-employment', taxYear: '2025-26',
+    }));
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'Not found', status: 404, details: { code, message: 'Not found' } });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers).get('Gov-Test-Scenario')).toBe('DYNAMIC');
   });
 
   it('returns the stored-token error without calling HMRC', async () => {
@@ -512,6 +557,7 @@ describe('API route handlers', () => {
     queryMock.mockResolvedValueOnce({ rows: [{ ni_number: 'AB123456C' }] });
     const getResponse = await databaseGet();
     expect(await getResponse.json()).toEqual({ ni_number: 'AB123456C' });
+    expect(getResponse.headers.get('cache-control')).toBe('private, no-store');
     expect(pool.query).toHaveBeenLastCalledWith('SELECT ni_number FROM public.users WHERE id = $1', ['123']);
   });
 
@@ -526,6 +572,19 @@ describe('API route handlers', () => {
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: 'Unable to update account details' });
     consoleError.mockRestore();
+  });
+
+  it('does not replace a number saved after an empty account lookup', async () => {
+    queryMock.mockResolvedValueOnce({ rowCount: 0 });
+    const response = await databasePost(createPostRequest('http://localhost/api/db', {
+      nino: 'AB123456C', onlyIfMissing: true,
+    }));
+
+    expect(response.status).toBe(409);
+    expect(pool.query).toHaveBeenCalledWith(
+      expect.stringContaining("AND (ni_number IS NULL OR ni_number = '')"),
+      ['AB123456C', '123'],
+    );
   });
 
   it('persists cookie preferences to the cookie store and database', async () => {

@@ -95,11 +95,14 @@ describe('AnnualSummary', () => {
     fireEvent.change(screen.getByLabelText('Building postcode (required)'), { target: { value: 'SW1A 2AA' } });
     fireEvent.change(screen.getByLabelText('Building name'), { target: { value: 'Example House' } });
 
+    fireEvent.click(screen.getByLabelText(/I have reviewed these annual figures/));
     fireEvent.click(screen.getByRole('button', { name: 'Save annual summary with HMRC' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2));
 
     const submissionRequest = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
     const submission = submissionRequest.annualSubmission;
+    expect(submissionRequest.confirm).toBe(true);
+    expect(submissionRequest.submissionId).toMatch(/^[a-f0-9-]{36}$/);
     expect(submission.adjustments).toEqual({
       transitionProfitAmount: 1200.5,
       transitionProfitAccelerationAmount: 100,
@@ -117,5 +120,69 @@ describe('AnnualSummary', () => {
     expect(submission.allowances.zeroEmissionsGoodsVehicleAllowance).toBeUndefined();
     expect(submission.allowances.electricChargePointAllowance).toBeUndefined();
     expect(submission.nonFinancials.businessDetailsChangedRecently).toBeUndefined();
+  });
+
+  it('lets the user review and reconcile an uncertain annual attempt', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(apiResponse({ submission: null }))
+      .mockResolvedValueOnce({ ok: false, json: async () => ({ error: 'Outcome unknown' }) })
+      .mockResolvedValueOnce(apiResponse({ submissions: [{
+        submissionId: '22222222-2222-4222-8222-222222222222', outcome: 'unknown', createdAt: '2026-12-05', payload: { adjustments: { basisAdjustment: 10 } },
+      }] }))
+      .mockResolvedValueOnce(apiResponse({ success: true }))
+      .mockResolvedValueOnce(apiResponse({ submissions: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<AnnualSummary nino="AB123456C" businessId="XAIS12345678910" startDate="2025-04-06" endDate="2026-04-05" />);
+    await screen.findByRole('button', { name: 'Save annual summary with HMRC' });
+    fireEvent.change(screen.getByLabelText(/Basis period adjustment/), { target: { value: '10' } });
+    fireEvent.click(screen.getByLabelText(/I have reviewed these annual figures/));
+    fireEvent.click(screen.getByRole('button', { name: 'Save annual summary with HMRC' }));
+    expect(await screen.findByText(/2026-12-05 — unknown/)).toBeInTheDocument();
+    expect(screen.getByText(/Matching figures alone do not prove/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/How did you check/), { target: { value: 'Checked independent evidence' } });
+    fireEvent.click(screen.getByLabelText(/I checked the evidence/));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark not received' }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(true));
+    const call = fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH');
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ decision: 'not-received', confirm: true, note: 'Checked independent evidence' });
+  });
+
+  it('prevents replacing HMRC figures when retrieval fails or contains unsupported data', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: false, json: async () => ({ error: 'HMRC unavailable' }) })
+      .mockResolvedValueOnce(apiResponse({ submission: { adjustments: { newUnknownField: 10 } } }))
+      .mockResolvedValueOnce(apiResponse({ submission: null }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<AnnualSummary nino="AB123456C" businessId="XAIS12345678910" startDate="2025-04-06" endDate="2026-04-05" />);
+    expect(await screen.findByText(/HMRC unavailable/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save annual summary with HMRC' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry retrieval' }));
+    expect(await screen.findByText(/contains figures this form cannot safely reproduce/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save annual summary with HMRC' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry retrieval' }));
+    expect(await screen.findByRole('button', { name: 'Save annual summary with HMRC' })).toBeDisabled();
+  });
+
+  it('reuses the same attempt reference when retrying after a lost response', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(apiResponse({ submission: null }))
+      .mockRejectedValueOnce(new Error('Network failed'))
+      .mockResolvedValueOnce(apiResponse({ submissions: [] }))
+      .mockResolvedValueOnce(apiResponse({ success: true, previouslySubmitted: true }))
+      .mockResolvedValueOnce(apiResponse({ submissions: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<AnnualSummary nino="AB123456C" businessId="XAIS12345678910" startDate="2025-04-06" endDate="2026-04-05" />);
+    await screen.findByRole('button', { name: 'Save annual summary with HMRC' });
+    fireEvent.change(screen.getByLabelText(/Basis period adjustment/), { target: { value: '10' } });
+    fireEvent.click(screen.getByLabelText(/I have reviewed these annual figures/));
+    fireEvent.click(screen.getByRole('button', { name: 'Save annual summary with HMRC' }));
+    expect(await screen.findByText('Network failed')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save annual summary with HMRC' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Save annual summary with HMRC' }));
+    await screen.findByText(/previously accepted/);
+    const submits = fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST'
+      && JSON.parse(String(options.body)).action === 'submit');
+    expect(submits).toHaveLength(2);
+    expect(JSON.parse(String(submits[0][1].body)).submissionId).toBe(JSON.parse(String(submits[1][1].body)).submissionId);
   });
 });

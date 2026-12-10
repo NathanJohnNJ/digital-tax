@@ -6,7 +6,7 @@ import type { Obligations } from '@/lib/types/hmrc';
 import { formatDisplayDate } from '@/app/api/utils/ukTaxYear';
 
 export default function YearEnd(props: any){
-  const { businessId, nino, year } = props;
+  const { businessId, nino, year, businessType } = props;
   const [ yearEndObligations, setYearEndObligations ] = useState<Obligations>();
   const [ error, setError ] = useState<string>();
 
@@ -69,6 +69,7 @@ useEffect(()=>{
                   query: {
                     nino,
                     businessId,
+                    ...(businessType && { businessType }),
                     startDate: obligation.periodStartDate,
                     endDate: obligation.periodEndDate,
                   },

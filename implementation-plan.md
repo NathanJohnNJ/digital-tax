@@ -12,7 +12,7 @@ The target is a full end-to-end MTD for Income Tax product: sign in, connect to 
 
 The user requirement is that records entered or imported into this app can be reviewed over time and exported. This plan therefore treats in-app record keeping, record history, and export as required product capabilities—not optional future enhancements. The app must derive quarterly totals from saved records (or provide an explicitly audited adjustment) rather than silently requiring users to re-key figures.
 
-HMRC's minimum functionality standards expect the end-to-end journey for all income types, including quarterly updates for each mandated self-employment and property source. HMRC allows a product to divert customers to compatible software for unsupported non-mandated income or return submission, but that is not a basis to claim this product alone completes a full end-to-end journey. Do not claim compatibility or readiness until the [compatibility and production gates](#10-compatibility-and-production-release-gates) are satisfied.
+HMRC's minimum functionality standards expect the end-to-end journey for all income types, including quarterly updates for each mandated self-employment and property source. HMRC allows a product to divert customers to compatible software for unsupported non-mandated income or return submission, but that is not a basis to claim this product alone completes a full end-to-end journey. Do not claim compatibility or readiness until the compatibility and production gates are satisfied.
 
 The in-scope journey is complete when:
 
@@ -44,8 +44,6 @@ The in-scope journey is complete when:
 - [x] Establish a Supabase migration baseline for the existing remote schema without recreating `users` and reconcile remote history.
 
 ## 1. Application and HMRC integration foundation - 26/26 COMPLETED
-
-### Present
 
 - [x] Use the existing Next.js App Router and same-origin route-handler architecture; a separate backend/controllers project is not needed for this application.
 - [x] Keep HMRC calls and OAuth credentials server-side; the browser calls local routes.
@@ -105,11 +103,13 @@ Detailed implementation checklist: [record-keeping-plan.md](./record-keeping-pla
 - [ ] Publish user guidance for adding, reviewing, importing, exporting, and correcting records.
 - [ ] Implement retention, user access/export, deletion requests, backups, restore, and account closure handling after confirming the applicable legal requirements.
 
+The expense and accounting review and its remaining questions are recorded in [the detailed plan](./record-keeping-plan.md#expense-and-accounting-review--5-december-2026). Self-employment and 2025–26-onward property record totals can be reviewed and submitted with snapshots. Manual self-employment quarterly inputs are explained category changes, not replacement totals. Sandbox accounting-type, period-choice and BSAS changes have evidence histories. Real-database and Sandbox end-to-end verification remain necessary.
+
 HMRC reference: [Minimum functionality standards](https://developer.service.hmrc.gov.uk/guides/income-tax-mtd-end-to-end-service-guide/documentation/how-to-integrate.html#minimum-functionality-standards). The detailed plan records questions whose exact requirements must be verified before implementation.
 
 ## 3. Business selection, obligations, and quarterly updates - 5/12 COMPLETED
 
-### Present
+### Completed
 
 - [x] Retrieve and display a user's self-employment businesses and business details.
 - [x] Retrieve and display quarterly and year-end obligations.
@@ -127,7 +127,7 @@ HMRC reference: [Minimum functionality standards](https://developer.service.hmrc
 - [ ] Handle duplicate/retry requests without accidental duplicate submissions or misleading success states.
 - [ ] Implement cumulative year-to-date reporting correctly: corrected digital records should feed into the next applicable update; support resending the fourth update when required before year-end adjustments.
 
-The current quarterly route rejects negative expenses and requires a 6 April cumulative start, although HMRC also documents negative expense values and calendar/commencement-date reporting periods. Resolve these limitations as part of the remaining reporting-period and cumulative work; the foundation check does not claim full quarterly coverage.
+The quarterly record route accepts signed expense fields according to the applicable tax-year schema and lets users review non-standard cumulative starts; HMRC validates the actual reporting-period and commencement rules. Period-choice transitions and Sandbox behavior need end-to-end verification; the foundation check does not claim full quarterly coverage.
 
 References: [Obligations API](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/obligations-api/3.0), [Self Employment Business API](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/self-employment-business-api/5.0), [Property Business API v6.0](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/property-business-api/6.0), HMRC [minimum functionality standards](https://developer.service.hmrc.gov.uk/guides/income-tax-mtd-end-to-end-service-guide/documentation/how-to-integrate.html#minimum-functionality-standards), and GOV.UK [quarterly updates](https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/send-quarterly-updates).
 
@@ -151,13 +151,13 @@ Reference: [Individual Losses API v7.0](https://developer.service.hmrc.gov.uk/ap
 
 ## 6. Calculations, finalisation, and amendments - 3/8 COMPLETED
 
-### Present
+### Current
 
 - [x] Trigger an in-year or intent-to-finalise Self Assessment calculation through the existing route.
 - [x] List and retrieve Self Assessment calculations through existing routes.
 - [x] Keep calculation triggering distinct from final declaration: the existing calculation route does not submit a final return.
 
-### Remaining
+### To Do
 
 - [ ] Complete the calculation lifecycle and show the result and breakdown for the correct business/tax year, including a clear estimate explanation or signposting to HMRC where appropriate.
 - [ ] Add a year-end preflight for outstanding obligations and missing annual, loss, or other required information.
@@ -190,8 +190,6 @@ Verification and release checks are in [testing.md](./testing.md).
 - [ ] Keep Sandbox and Production configuration, credentials, and data handling separate; add a release check preventing accidental environment mismatch.
 
 **Availability caveat:** the reviewed HMRC end-to-end guide stated that it was no longer accepting production credential access requests for new 2026–27 quarterly update products because the market window had closed. This may change; verify the current roadmap and access process. Sandbox acceptance does not grant Production access.
-
-<a id="10-compatibility-and-production-release-gates"></a>
 
 ## 10. Compatibility and production release gates - 0/5 COMPLETED
 

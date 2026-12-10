@@ -47,6 +47,7 @@ describe('Quarterly', () => {
   it('renders each obligation with formatted dates and the correct state', async () => {
     render(<Quarterly businessId="XBIS123" nino="AB123456C" year="2018-19" />);
 
+    expect(screen.getByText(/simulated quarterly obligations with fixed test business IDs/)).toBeInTheDocument();
     expect(await screen.findByText('Fulfilled on 1st August 2018')).toBeInTheDocument();
     expect(screen.getByText('6th July 2018 to 5th October 2018')).toBeInTheDocument();
     expect(screen.getByText('Due 5th November 2018')).toBeInTheDocument();
@@ -101,5 +102,55 @@ describe('Quarterly', () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }));
     render(<Quarterly businessId="XBIS123" nino="AB123456C" year="2025-26" />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load quarterly obligations');
+  });
+
+  it.each([
+    ['NO_OBLIGATIONS_FOUND', 'HMRC Sandbox returned no obligations for these filters'],
+    ['MATCHING_RESOURCE_NOT_FOUND', 'HMRC Sandbox could not find the requested income source in this scenario'],
+    ['OTHER', 'The quarterly obligations request returned HTTP 404'],
+  ])('explains a 404 with code %s without asserting there are no obligations', async (code, message) => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status: 404, details: { code } }, { status: 404 }));
+    render(<Quarterly businessId="XBIS123" nino="AB123456C" year="2025-26" />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(message);
+    expect(alert).toHaveTextContent('does not confirm whether the business has obligations');
+    expect(screen.queryByRole('link', { name: 'Go To Quarterly updates' })).not.toBeInTheDocument();
+  });
+
+  it('handles a non-JSON 404 without assuming an HMRC error code', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('not json', { status: 404 }));
+    render(<Quarterly businessId="XBIS123" nino="AB123456C" year="2025-26" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('returned HTTP 404');
+  });
+
+  it('does not show an old 404 after the selected year changes while its error body is read', async () => {
+    let resolveBody!: (value: unknown) => void;
+    const body = new Promise((resolve) => { resolveBody = resolve; });
+    const json = vi.fn(() => body);
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 404, json } as unknown as Response)
+      .mockResolvedValueOnce(Response.json(obligationsResponse));
+    const { rerender } = render(<Quarterly businessId="XBIS123" nino="AB123456C" year="2025-26" />);
+    await waitFor(() => expect(json).toHaveBeenCalledOnce());
+    rerender(<Quarterly businessId="XBIS123" nino="AB123456C" year="2018-19" />);
+    expect(await screen.findByText('Fulfilled on 1st August 2018')).toBeInTheDocument();
+    await act(async () => { resolveBody({ details: { code: 'NO_OBLIGATIONS_FOUND' } }); });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { obligations: [] },
+    { obligations: [{ typeOfBusiness: 'self-employment', businessId: 'XBIS123', obligationDetails: [] }] },
+  ])('reports an empty successful response without presenting it as proof of no obligations', async (body) => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(body));
+    render(<Quarterly businessId="XBIS123" nino="AB123456C" year="2025-26" />);
+    expect(await screen.findByText(/No quarterly obligations were returned in this Sandbox response/)).toHaveTextContent('does not confirm whether the business has obligations');
+    expect(screen.queryByRole('link', { name: 'Go To Quarterly updates' })).not.toBeInTheDocument();
+  });
+
+  it('links property obligations with the selected type', async () => {
+    render(<Quarterly businessId="XBIS123" nino="AB123456C" year="2025-26" businessType="uk-property" />);
+    const link = await screen.findByRole('link', { name: 'Go To Quarterly updates' });
+    expect(new URL(link.getAttribute('href')!, 'http://localhost').searchParams.get('businessType')).toBe('uk-property');
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body)).businessType).toBe('uk-property');
   });
 });

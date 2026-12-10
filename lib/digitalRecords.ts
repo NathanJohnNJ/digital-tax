@@ -48,6 +48,7 @@ export const RECORD_CATEGORIES: Record<
       "travelCosts",
       "costOfServices",
       "other",
+      "residentialFinancialCost",
     ],
   },
 };

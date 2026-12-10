@@ -3,7 +3,7 @@ import { percentEncode } from "./percentEncode";
 /**
  * Build the Gov-Vendor-Forwarded header according to HMRC rules.
  *
- * @param clientPublicIP - The public IP of the client (from browser)
+ * @param clientPublicIP - The client public IP obtained from a trusted server-side source
  * @param hops - Array of public IPs representing each hop in order
  */
 export function buildVendorForwardedHeader(

@@ -125,6 +125,7 @@ describe('business, obligation, and calculation route contract validation', () =
     }));
     const listResponse = await businessListPost(postRequest(body()));
     expect(listResponse.status).toBe(200);
+    expect(new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers).get('Gov-Test-Scenario')).toBe('STATEFUL');
 
     vi.mocked(fetch).mockResolvedValueOnce(hmrcResponse({
       businessId,
@@ -133,6 +134,7 @@ describe('business, obligation, and calculation route contract validation', () =
     }));
     const detailsResponse = await businessDetailsPost(postRequest(body({ businessID: businessId })));
     expect(detailsResponse.status).toBe(200);
+    expect(new Headers(vi.mocked(fetch).mock.calls[1][1]?.headers).get('Gov-Test-Scenario')).toBe('STATEFUL');
 
     vi.mocked(fetch).mockResolvedValueOnce(hmrcResponse({ listOfBusinesses: [{ businessId }] }));
     const invalidResponse = await businessListPost(postRequest(body()));

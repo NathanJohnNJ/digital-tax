@@ -2,7 +2,7 @@
 
 <br></br>
 
-<center>The year-end page currently retrieves and saves the self-employment annual summary for a selected business and tax year. It is not a complete Self Assessment return and does not make a final declaration.</center>
+<center>The year-end page retrieves and saves annual summaries for self-employment and, from 2025–26, UK and foreign property businesses. It is not a complete Self Assessment return and does not make a final declaration.</center>
 
 <br></br>
 
@@ -12,7 +12,7 @@
 
 From the selected business's **Obligations** list, choose an open year-end obligation. The page uses the business and period in that link to identify the tax year. If the page reports that required details are missing, return to the obligations list and open the task there.
 
-The app may retrieve an existing annual summary from HMRC's sandbox and prefill the fields it recognises.
+The app retrieves the existing annual summary from HMRC Sandbox before editing. If retrieval fails or contains figures the form cannot safely reproduce, retry retrieval rather than replacing those figures.
 
 <br></br>
 
@@ -22,7 +22,9 @@ The app may retrieve an existing annual summary from HMRC's sandbox and prefill 
 
 Enter only the adjustments and allowances that apply to the business and tax year. The form includes accounting and basis adjustments, overlap relief, balancing charges, own use of goods or services, and several capital and trading allowances. It also asks whether business details changed recently and provides a Class 4 National Insurance exemption reason field.
 
-The form saves the self-employment annual summary only. Other income sources, claims or reliefs, the final tax calculation, and the declaration are outside this page. Check amounts and eligibility against your records and current HMRC guidance before saving.
+The self-employment form saves that business's annual summary only. Other income sources, claims or reliefs, the final tax calculation, and the declaration are outside this page. Check amounts and eligibility against your records and current HMRC guidance before saving.
+
+For a property business, the page loads the entire existing annual summary into a JSON editor. If HMRC reports no summary, complete the draft explicitly; it does not choose whether you are a non-resident landlord. Review the [Property v6 schema](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/property-business-api/6.0/oas/page), retain all values that should remain, and confirm before replacing the summary. Foreign entries use country codes in 2025–26 and HMRC property IDs from 2026–27. The editor cannot establish tax eligibility and refuses to edit responses it cannot safely reproduce. It does not support property years before 2025–26.
 
 <br></br>
 
@@ -30,8 +32,18 @@ The form saves the self-employment annual summary only. Other income sources, cl
 
 ### Save and understand the result
 
-Select **Save annual summary with HMRC** to send the summary to the HMRC sandbox. A success message means the sandbox accepted the request; it does not file a complete live tax return or submit a final declaration.
+Review the figures and confirm before selecting **Save annual summary with HMRC**. The app records the submitted figures and attempt outcome. A success message means Sandbox accepted the request; it does not file a complete live tax return or submit a final declaration.
 
-Select **Generate intent-to-finalise calculation** to request an HMRC calculation for the tax year. The result box shows its calculation ID, but this page does not retrieve or display the calculation or submit a final declaration. Submit all applicable income, claims, and adjustments before relying on a year-end calculation.
+If the outcome is uncertain, open **Show annual submission history**, retrieve the current HMRC summary and check independent evidence before recording whether the attempt was received. Matching figures alone do not prove which attempt HMRC received. Explain and confirm your check; the original outcome remains visible.
+
+The year-end page also offers **Business source summary**: review the generated calculation against the latest final quarterly snapshot before confirming any accounting or tax adjustments. The page shows an informational difference between HMRC's original totals and subtotals of reported quarterly amounts where available. These are not a reconciliation or a correctness check; missing amounts, annual adjustments, allowances and property finance costs can affect the comparison. Review all figures and tax treatment manually. A later quarterly or annual update can invalidate those adjustments. If the result is uncertain, check HMRC and adjustment history before retrying.
+
+If generating a summary has an uncertain outcome, select **List summaries** and check independent evidence before generating again. The list alone may not establish which request generated a summary.
+
+If a quarterly attempt had an uncertain result, check HMRC and independent evidence before recording whether it was received. A snapshot you checked as received can be reviewed for BSAS, but its original outcome stays uncertain. Matching figures alone cannot prove which attempt HMRC received.
+
+For UK and foreign property in 2025–26, HMRC says BSAS residential finance-cost adjustments can be accepted without being reflected in the summary calculation. Acceptance does not establish tax relief. From 2026–27, change current restricted residential finance costs in the quarterly update rather than BSAS. Check any relief separately.
+
+For self-employment, select **Generate intent-to-finalise calculation** to request an HMRC calculation for the tax year. The result box shows its calculation ID, but this page does not retrieve or display the calculation or submit a final declaration. Submit all applicable income, claims, and adjustments before relying on a year-end calculation.
 
 This feature is under active development. Do not use this app to make a live tax filing or rely on it for tax advice.

@@ -48,6 +48,7 @@ export async function POST(request: NextRequest) {
           Accept: 'application/vnd.hmrc.2.0+json',
           Authorization: `Bearer ${token}`,
           ...fraudPreventionHeaders,
+          'Gov-Test-Scenario': 'STATEFUL',
         },
       },
     );

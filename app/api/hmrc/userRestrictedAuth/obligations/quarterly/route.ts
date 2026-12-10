@@ -24,6 +24,7 @@ export async function POST(request: NextRequest) {
   }
 
   const { clientData, nino, businessId, taxYear } = parsed.value;
+  const businessType = parsed.value.businessType ?? 'self-employment';
   if (!isValidNino(nino)) {
     return NextResponse.json({ error: 'A valid National Insurance number is required' }, { status: 400 });
   }
@@ -32,6 +33,9 @@ export async function POST(request: NextRequest) {
   }
   if (!isValidTaxYear(taxYear)) {
     return NextResponse.json({ error: 'A valid tax year is required' }, { status: 400 });
+  }
+  if (businessType !== 'self-employment' && businessType !== 'uk-property' && businessType !== 'foreign-property') {
+    return NextResponse.json({ error: 'A valid business type is required' }, { status: 400 });
   }
   if (!isFraudClientData(clientData)) {
     return NextResponse.json({ error: 'Client fraud-prevention data is invalid' }, { status: 400 });
@@ -49,7 +53,7 @@ export async function POST(request: NextRequest) {
       `${HMRC_CONFIG.testApiUrl}/obligations/details/${encodeURIComponent(nino)}/income-and-expenditure`,
     );
     requestUrl.searchParams.set('businessId', businessId);
-    requestUrl.searchParams.set('typeOfBusiness', 'self-employment');
+    requestUrl.searchParams.set('typeOfBusiness', businessType);
     requestUrl.searchParams.set('fromDate', getFromDate(taxYear));
     requestUrl.searchParams.set('toDate', getToDate(taxYear));
 
@@ -66,7 +70,8 @@ export async function POST(request: NextRequest) {
     return forwardValidatedHmrcResponse(
       hmrcResponse,
       'quarterly obligations request',
-      isQuarterlyObligationsResponse,
+      (body) => isQuarterlyObligationsResponse(body) && body.obligations.every((item) =>
+        item.businessId === businessId && item.typeOfBusiness === businessType),
       [nino, businessId],
       200,
       markCurrentHmrcAuthorizationRequired,

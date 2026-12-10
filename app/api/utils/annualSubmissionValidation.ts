@@ -30,7 +30,7 @@ function validBuildingText(value: unknown): boolean {
   return typeof value === 'string' && value.trim().length > 0 && buildingText.test(value);
 }
 
-function validBuildingAllowance(value: unknown): boolean {
+export function validBuildingAllowance(value: unknown): boolean {
   if (!isRecord(value) || !hasOnlyKeys(value, ['amount', 'building', 'firstYear'])
     || !validAmount(value.amount) || !isRecord(value.building)) return false;
   const building = value.building;

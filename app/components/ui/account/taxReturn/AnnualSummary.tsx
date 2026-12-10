@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { buildClientPayload } from '@/client/fraud/clientData';
 import { formatDisplayDate } from '@/app/api/utils/ukTaxYear';
+import { validateAnnualSubmission } from '@/app/api/utils/annualSubmissionValidation';
 import IndividualTaxCalculation from '@/app/components/ui/account/IndividualTaxCalculation';
 import SelfAssessmentTaxCalculations from '@/app/components/ui/account/SelfAssessmentTaxCalculations';
 
@@ -241,8 +242,62 @@ export default function AnnualSummary({ nino, businessId, startDate, endDate }: 
     enhancedStructuredBuildingAllowance: [],
   });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string>();
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: 'success' | 'error'; text: string }>();
+  const [confirmed, setConfirmed] = useState(false);
+  const [history, setHistory] = useState<{ submissionId: string; payload: unknown; outcome: string; createdAt: string; reconciliation?: { decision: string; note: string } | null }[]>();
+  const [currentHmrc, setCurrentHmrc] = useState<unknown>();
+  const [checkNote, setCheckNote] = useState('');
+  const [checkConfirmed, setCheckConfirmed] = useState(false);
+  const attempt = useRef<{ payload: string; id: string } | null>(null);
+
+  async function loadHistory() {
+    if (!businessId || !taxYear) return;
+    const response = await fetch(`/api/hmrc/userRestrictedAuth/annualSubmission?${new URLSearchParams({ businessId, taxYear })}`);
+    const body = await response.json();
+    if (!response.ok || !Array.isArray(body.submissions)) throw new Error(body.error || 'Unable to load annual submission history.');
+    setHistory(body.submissions);
+  }
+
+  async function reviewHistory() {
+    setSaving(true);
+    try { await loadHistory(); } catch (error) { setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'Unable to load history.' }); }
+    finally { setSaving(false); }
+  }
+
+  async function retrieveCurrent() {
+    setSaving(true);
+    try {
+      const clientData = await buildClientPayload();
+      const response = await fetch('/api/hmrc/userRestrictedAuth/annualSubmission', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'retrieve', clientData, nino, businessId, taxYear }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Unable to retrieve the annual summary.');
+      setCurrentHmrc(body.submission);
+    } catch (error) { setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'Unable to retrieve the annual summary.' }); }
+    finally { setSaving(false); }
+  }
+
+  async function reconcile(submissionId: string, decision: 'received' | 'not-received') {
+    setSaving(true);
+    try {
+      const response = await fetch('/api/hmrc/userRestrictedAuth/annualSubmission', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ submissionId, decision, note: checkNote, confirm: checkConfirmed }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Unable to record the check.');
+      if (decision === 'not-received' && attempt.current?.id === submissionId) attempt.current = null;
+      setCheckConfirmed(false); setCheckNote('');
+      setMessage({ kind: 'success', text: 'Your check was recorded; the original outcome remains unchanged.' });
+      await loadHistory();
+    } catch (error) { setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'Unable to record the check.' }); }
+    finally { setSaving(false); }
+  }
 
   useEffect(() => {
     if (!nino || !businessId || !taxYear) {
@@ -253,6 +308,7 @@ export default function AnnualSummary({ nino, businessId, startDate, endDate }: 
     let cancelled = false;
     async function loadAnnualSubmission() {
       setLoading(true);
+      setLoadError(undefined);
       try {
         const clientData = await buildClientPayload();
         const response = await fetch('/api/hmrc/userRestrictedAuth/annualSubmission', {
@@ -263,6 +319,10 @@ export default function AnnualSummary({ nino, businessId, startDate, endDate }: 
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'Could not retrieve the annual summary.');
         const submission = isRecord(result.submission) ? result.submission : {};
+        if (result.submission !== null && (!isRecord(result.submission)
+          || (Object.keys(submission).length > 0 && validateAnnualSubmission(submission, taxYear!)))) {
+          throw new Error('The retrieved annual summary contains figures this form cannot safely reproduce.');
+        }
         const nextValues: Record<string, string> = {};
         for (const field of getAnnualFields(annualSchema!)) {
           const group = submission[field.group];
@@ -283,7 +343,7 @@ export default function AnnualSummary({ nino, businessId, startDate, endDate }: 
         }
       } catch (loadError) {
         if (!cancelled) {
-          setMessage({ kind: 'error', text: loadError instanceof Error ? loadError.message : 'Could not retrieve the annual summary.' });
+          setLoadError(loadError instanceof Error ? loadError.message : 'Could not retrieve the annual summary.');
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -291,7 +351,7 @@ export default function AnnualSummary({ nino, businessId, startDate, endDate }: 
     }
     loadAnnualSubmission();
     return () => { cancelled = true; };
-  }, [nino, businessId, taxYear, annualSchema]);
+  }, [nino, businessId, taxYear, annualSchema, loadAttempt]);
 
   function updateValue(name: string, value: string) {
     setValues((current) => ({ ...current, [name]: value }));
@@ -303,7 +363,7 @@ export default function AnnualSummary({ nino, businessId, startDate, endDate }: 
 
   async function saveAnnualSummary(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!nino || !businessId || !taxYear || !annualSchema) return;
+    if (!nino || !businessId || !taxYear || !annualSchema || !confirmed) return;
     setSaving(true);
     setMessage(undefined);
 
@@ -439,16 +499,23 @@ export default function AnnualSummary({ nino, businessId, startDate, endDate }: 
 
     try {
       const clientData = await buildClientPayload();
+      const payloadKey = JSON.stringify([nino, businessId, taxYear, submission]);
+      if (attempt.current?.payload !== payloadKey) attempt.current = { payload: payloadKey, id: crypto.randomUUID() };
+      const submissionId = attempt.current.id;
       const response = await fetch('/api/hmrc/userRestrictedAuth/annualSubmission', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'submit', clientData, nino, businessId, taxYear, annualSubmission: submission }),
+        body: JSON.stringify({ action: 'submit', clientData, nino, businessId, taxYear, annualSubmission: submission, submissionId, confirm: true }),
       });
       const result = await response.json().catch(() => ({}));
+      if (!response.ok && result.outcome === 'failed') attempt.current = null;
       if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'HMRC could not save the annual summary.');
-      setMessage({ kind: 'success', text: 'The self-employment annual summary was saved with HMRC.' });
+      setConfirmed(false);
+      setMessage({ kind: 'success', text: result.previouslySubmitted ? 'This attempt was previously accepted; retrieve the current HMRC summary to check for later changes.' : 'The self-employment annual summary was saved with HMRC.' });
+      try { await loadHistory(); } catch { /* The submission result remains visible. */ }
     } catch (saveError) {
       setMessage({ kind: 'error', text: saveError instanceof Error ? saveError.message : 'The annual summary could not be saved.' });
+      try { await loadHistory(); } catch { /* Keep the original error visible. */ }
     } finally {
       setSaving(false);
     }
@@ -481,7 +548,12 @@ export default function AnnualSummary({ nino, businessId, startDate, endDate }: 
           </p>
         </div>
 
-        {loading ? <p className="py-6 text-center text-gray-600">Loading the annual summary...</p> : (
+        {loading ? <p className="py-6 text-center text-gray-600">Loading the annual summary...</p> : loadError ? (
+          <div className="py-6 text-center text-sm text-gray-700">
+            <p role="status">{loadError} Retrieve it before editing, so existing figures are not accidentally replaced.</p>
+            <button type="button" onClick={() => setLoadAttempt((value) => value + 1)} className="mt-3 rounded-lg border border-blue-500 px-3 py-2 font-semibold text-blue-800">Retry retrieval</button>
+          </div>
+        ) : (
           <form onSubmit={saveAnnualSummary} className="mx-auto flex max-w-4xl flex-col gap-6">
           <fieldset className="rounded-lg border border-blue-300 bg-white/60 p-4">
             <legend className="px-2 text-xl font-bold text-gray-900">Annual adjustments</legend>
@@ -543,13 +615,37 @@ export default function AnnualSummary({ nino, businessId, startDate, endDate }: 
             <p className="mt-1">HMRC requires all income sources and any other claims or reliefs to be submitted before a final tax calculation and declaration. This page submits the self-employment annual summary only.</p>
           </div>
 
+          <label className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />I have reviewed these annual figures and confirm submission to HMRC Sandbox.</label>
           {message && <p role="status" className={message.kind === 'success' ? 'font-semibold text-green-700' : 'font-semibold text-red-700'}>{message.text}</p>}
 
-          <button type="submit" disabled={saving} className="w-fit self-center rounded-lg bg-linear-to-tr from-blue-700 to-blue-400 px-4 py-2 font-semibold text-white shadow-sm hover:to-blue-500 disabled:cursor-not-allowed disabled:opacity-50">
+          <button type="submit" disabled={saving || !confirmed} className="w-fit self-center rounded-lg bg-linear-to-tr from-blue-700 to-blue-400 px-4 py-2 font-semibold text-white shadow-sm hover:to-blue-500 disabled:cursor-not-allowed disabled:opacity-50">
             {saving ? 'Saving...' : 'Save annual summary with HMRC'}
           </button>
           </form>
         )}
+        {!loading && <div className="mx-auto mt-6 max-w-4xl text-sm text-gray-700">
+          <h3 className="font-bold text-gray-900">Annual submission evidence</h3>
+          <p>Retrieve the current HMRC summary and check independent evidence before resolving an uncertain attempt. Matching figures alone do not prove which attempt HMRC received.</p>
+          <div className="mt-2 flex flex-wrap gap-3">
+            <button type="button" disabled={saving} onClick={reviewHistory} className="rounded-lg border border-blue-500 px-3 py-2 font-semibold text-blue-800 disabled:opacity-50">Show annual submission history</button>
+            <button type="button" disabled={saving} onClick={retrieveCurrent} className="rounded-lg border border-blue-500 px-3 py-2 font-semibold text-blue-800 disabled:opacity-50">Retrieve current HMRC annual summary</button>
+          </div>
+          {loadError && message && <p role="status" className="my-3 font-semibold text-red-700">{message.text}</p>}
+          {currentHmrc !== undefined && <details className="mt-3"><summary>Current HMRC summary</summary><pre className="overflow-auto">{JSON.stringify(currentHmrc, null, 2)}</pre></details>}
+          {history && (history.length === 0 ? <p>No annual attempts recorded here.</p> : history.map((entry) => <div key={entry.submissionId} className="border-t border-sky-100 py-3">
+            <p>{entry.createdAt} — {entry.outcome} — {entry.submissionId}</p>
+            <details><summary>Submitted figures</summary><pre className="overflow-auto">{JSON.stringify(entry.payload, null, 2)}</pre></details>
+            {entry.reconciliation && <p>Check: {entry.reconciliation.decision} — {entry.reconciliation.note}</p>}
+            {(entry.outcome === 'pending' || entry.outcome === 'unknown') && !entry.reconciliation && <>
+              <label className="mt-2 block font-semibold">How did you check?<textarea value={checkNote} maxLength={500} onChange={(event) => setCheckNote(event.target.value)} className="mt-1 block w-full rounded-lg border border-gray-300 bg-white p-2" /></label>
+              <label className="mt-2 flex gap-2"><input type="checkbox" checked={checkConfirmed} onChange={(event) => setCheckConfirmed(event.target.checked)} />I checked the evidence and confirm my decision.</label>
+              <div className="mt-2 flex gap-3">
+                <button type="button" disabled={saving || !checkConfirmed || !checkNote.trim()} onClick={() => reconcile(entry.submissionId, 'received')} className="rounded-lg border border-blue-500 px-3 py-2 font-semibold text-blue-800 disabled:opacity-50">Mark received</button>
+                <button type="button" disabled={saving || !checkConfirmed || !checkNote.trim()} onClick={() => reconcile(entry.submissionId, 'not-received')} className="rounded-lg border border-blue-500 px-3 py-2 font-semibold text-blue-800 disabled:opacity-50">Mark not received</button>
+              </div>
+            </>}
+          </div>))}
+        </div>}
       </div>
       {!loading && taxYear && nino && (
         <>

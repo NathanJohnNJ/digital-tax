@@ -44,13 +44,6 @@ function summaryResponse() {
   return hmrcResponse({ periods: [{ periodId }] });
 }
 
-function noObligationsResponse() {
-  return hmrcResponse({
-    code: 'NO_OBLIGATIONS_FOUND',
-    message: 'No obligations found using this filter',
-  }, 404);
-}
-
 describe('quarterly update history upstream outcomes', () => {
   let post: typeof import('@/app/api/hmrc/userRestrictedAuth/quarterlyUpdateHistory/route').POST;
 
@@ -104,59 +97,34 @@ describe('quarterly update history upstream outcomes', () => {
     });
   });
 
-  it('returns an empty obligations list for the documented no-obligations response', async () => {
+  it('retrieves historical stateful submissions without attaching simulated obligation dates', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(summaryResponse())
-      .mockResolvedValueOnce(noObligationsResponse())
       .mockResolvedValueOnce(hmrcResponse(period));
 
     const response = await post(postRequest());
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      updates: [{ ...period, receivedDate: undefined }],
-    });
-  });
-
-  it('preserves an unexpected obligations error status and body', async () => {
-    const errorBody = { code: 'SERVICE_UNAVAILABLE', message: 'Try again later' };
-    vi.mocked(fetch)
-      .mockResolvedValueOnce(summaryResponse())
-      .mockResolvedValueOnce(hmrcResponse(errorBody, 503));
-
-    const response = await post(postRequest());
-
-    expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({
-      error: errorBody.message,
-      status: 503,
-      details: errorBody,
+      updates: [period],
     });
     expect(fetch).toHaveBeenCalledTimes(2);
+    for (const [, options] of vi.mocked(fetch).mock.calls) {
+      expect(new Headers(options?.headers).get('Gov-Test-Scenario')).toBe('STATEFUL');
+    }
   });
-
-  it('does not treat a missing obligations business as no obligations', async () => {
-    const errorBody = { code: 'MATCHING_RESOURCE_NOT_FOUND', message: 'Matching resource not found' };
-    vi.mocked(fetch)
-      .mockResolvedValueOnce(summaryResponse())
-      .mockResolvedValueOnce(hmrcResponse(errorBody, 404));
-
-    const response = await post(postRequest());
-
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({
-      error: errorBody.message,
-      status: 404,
-      details: errorBody,
-    });
-    expect(fetch).toHaveBeenCalledTimes(2);
+  it('retrieves cumulative stateful data without attaching simulated obligation dates', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(hmrcResponse(period));
+    const response = await post(postRequest('2025-26'));
+    expect(await response.json()).toEqual({ updates: [{ ...period, isCumulative: true }] });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers).get('Gov-Test-Scenario')).toBe('STATEFUL');
   });
 
   it('preserves period-detail errors instead of returning summary-only data', async () => {
     const errorBody = { code: 'SERVICE_UNAVAILABLE', message: 'Try again later' };
     vi.mocked(fetch)
       .mockResolvedValueOnce(summaryResponse())
-      .mockResolvedValueOnce(noObligationsResponse())
       .mockResolvedValueOnce(hmrcResponse(errorBody, 503));
 
     const response = await post(postRequest());
@@ -172,7 +140,6 @@ describe('quarterly update history upstream outcomes', () => {
   it('omits period details for the documented no-data response, not partial summary data', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(summaryResponse())
-      .mockResolvedValueOnce(noObligationsResponse())
       .mockResolvedValueOnce(hmrcResponse({
         code: 'MATCHING_RESOURCE_NOT_FOUND',
         message: 'Matching resource not found',

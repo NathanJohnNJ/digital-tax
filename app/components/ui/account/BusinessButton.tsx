@@ -26,7 +26,8 @@ export default function BusinessButton(props: any) {
           query: {
             nino: nino,
             businessName: business.tradingName,
-            businessId: business.businessId
+            businessId: business.businessId,
+            businessType: business.typeOfBusiness
           }
           }} className="cursor-pointer rounded-lg bg-linear-sky-600 px-2 py-2 mt-2 text-sm text-center font-medium text-white bg-linear-to-tr from-blue-700 to-blue-400 hover:to-blue-500 hover:scale-105 shadow-xs hover:shadow-2xl text-nowrap">
           Go To Business Overview
