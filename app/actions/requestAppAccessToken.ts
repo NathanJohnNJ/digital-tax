@@ -44,6 +44,8 @@ export async function requestAppAccessToken(scopes?: string): Promise<TokenReque
   try {
     tokenResponse = await fetch(`${HMRC_CONFIG.testApiUrl}/oauth/token`, {
       method: "POST",
+      cache: "no-store",
+      redirect: "error",
       headers: {
         "Content-Type": "application/x-www-form-urlencoded"
       },

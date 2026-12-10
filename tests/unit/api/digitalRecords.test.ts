@@ -32,6 +32,18 @@ describe("digital record input validation", () => {
       ok: false,
       error: "category is not supported for this business and record type",
     });
+
+  });
+
+  it("accepts separately identified foreign residential finance costs, not for self-employment", () => {
+    const expense = {
+      ...baseRecord,
+      recordType: "expense",
+      category: "residentialFinancialCost",
+      foreignPropertyCountryCode: "FRA",
+    };
+    expect(parseDigitalRecordInput(expense, "foreign-property").ok).toBe(true);
+    expect(parseDigitalRecordInput({ ...expense, foreignPropertyCountryCode: null }, "self-employment").ok).toBe(false);
   });
 
   it("requires a matching conversion rate and provenance for non-GBP records", () => {

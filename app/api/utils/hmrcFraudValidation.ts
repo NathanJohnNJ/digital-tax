@@ -28,7 +28,8 @@ function isDimensionList(value: string): boolean {
   const keys = new Set<string>();
   for (const entry of entries) {
     const match = /^(width|height|scaling-factor|colour-depth)=(\d+(?:\.\d+)?)$/.exec(entry);
-    if (!match || Number(match[2]) <= 0 || keys.has(match[1])) return false;
+    if (!match || Number(match[2]) <= 0 || keys.has(match[1])
+      || ((match[1] === 'width' || match[1] === 'height') && !/^\d+$/.test(match[2]))) return false;
     keys.add(match[1]);
   }
   return ['width', 'height', 'scaling-factor', 'colour-depth'].every((key) => keys.has(key));

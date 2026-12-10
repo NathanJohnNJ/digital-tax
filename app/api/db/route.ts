@@ -30,6 +30,10 @@ export async function POST(req: NextRequest) {
   if (!isValidNino(nino)) {
     return NextResponse.json({ error: "A valid National Insurance number is required" }, { status: 400 });
   }
+  const onlyIfMissing = (body as Record<string, unknown>).onlyIfMissing;
+  if (onlyIfMissing !== undefined && typeof onlyIfMissing !== "boolean") {
+    return NextResponse.json({ error: "onlyIfMissing must be a boolean" }, { status: 400 });
+  }
 
   try {
     const result = await pool.query(
@@ -37,10 +41,14 @@ export async function POST(req: NextRequest) {
       UPDATE public.users
       SET ni_number = $1
       WHERE id = $2
+        ${onlyIfMissing ? "AND (ni_number IS NULL OR ni_number = '')" : ""}
       `,
       [nino, user.id],
     );
     if (result.rowCount !== 1) {
+      if (onlyIfMissing) {
+        return NextResponse.json({ error: "Account details have changed. Refresh and try again." }, { status: 409 });
+      }
       return NextResponse.json({ error: "User record was not found" }, { status: 404 });
     }
   } catch (error) {
@@ -75,7 +83,7 @@ export async function GET() {
     if (!rows[0]) {
       return NextResponse.json({ error: "User record was not found" }, { status: 404 });
     }
-    return NextResponse.json(rows[0]);
+    return NextResponse.json(rows[0], { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("User account details lookup failed", {
       errorName: error instanceof Error ? error.name : "UnknownError",

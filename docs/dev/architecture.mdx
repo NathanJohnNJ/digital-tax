@@ -28,7 +28,7 @@
 3. The server route validates applicable input, loads the user's encrypted HMRC token record, refreshes near-expiry access tokens under a per-user database row lock, builds request headers, and calls the HMRC test API.
 4. The route returns the HMRC result or an error to the browser for display.
 
-The quarterly and annual forms submit to HMRC's sandbox; the income calculator is local page state and is not connected to those forms. A PostgreSQL connection pool is configured in `lib/db.ts`, but these form flows send their data to HMRC's test API rather than saving calculator or form values in that database.
+Quarterly submissions are prepared from saved digital records; reviewed adjustments, record versions, payloads and outcomes are stored as evidence before or after the Sandbox call. The older income calculator is illustrative and cannot submit replacement quarterly totals. The separate annual self-employment form sends its figures to Sandbox without the record-based quarterly snapshot safeguards. Database access uses the PostgreSQL pool in `lib/db.ts`.
 
 <br></br>
 

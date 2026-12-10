@@ -4,6 +4,7 @@ import CreateTestUser from '@/app/components/test/createTestUser';
 import GetServices from '@/app/components/test/getServices';
 import IpDiagnostics from '@/app/components/test/IpDiagnostics';
 import Test from '@/app/components/test/Test';
+import FraudFeedback from '@/app/components/test/FraudFeedback';
 
 const testingAllowedEmailsValue = process.env.TESTING_ALLOWED_USER_EMAILS;
 const allowedTestingEmails = testingAllowedEmailsValue
@@ -34,6 +35,7 @@ export default async function Page(){
           The feedback and headers for this request are shown below.
         </p>
         <Test />
+        <FraudFeedback />
         <IpDiagnostics />
 
         <h2 className="text-center font-extrabold text-3xl sm:text-5xl">Testing Resources</h2>

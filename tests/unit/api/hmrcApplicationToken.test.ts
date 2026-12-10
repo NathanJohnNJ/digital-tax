@@ -27,6 +27,8 @@ describe('HMRC Sandbox application token', () => {
       'https://test-api.service.hmrc.gov.uk/oauth/token',
       expect.objectContaining({
         method: 'POST',
+        cache: 'no-store',
+        redirect: 'error',
         body: new URLSearchParams({
           grant_type: 'client_credentials',
           client_id: 'example-client',

@@ -1,6 +1,6 @@
 ## Digital records: CSV import and export
 
-**Availability:** The import and export screen and endpoints are in the current development code and will be available after deployment. The full records workspace has not yet been built. Saved records are not yet used to calculate or submit quarterly updates.
+**Availability:** The import and export screen and endpoints are in the current development code and will be available after deployment. The full records workspace has not yet been built. Saved records can be reviewed for self-employment and, from 2025–26, property updates to HMRC Sandbox. Check the reporting start and end dates, especially for calendar elections, transitions and commencement. HMRC validates the submitted period.
 
 ### Prepare a spreadsheet
 
@@ -39,7 +39,9 @@ The importer requires a mapping from each record field to a distinct CSV header.
 | `foreignPropertyCountryCode` | For foreign property, unless a property ID is provided | Three-letter uppercase country code, e.g. `FRA`. Leave blank for other business types. |
 | `foreignPropertyId` | For foreign property, unless a country code is provided | Property UUID, if applicable. Leave blank for other business types. |
 
-For GBP records, leave exchange-rate columns empty or omit their mappings. For other currencies, the app checks that `sourceAmount × exchangeRate`, rounded to two decimal places, matches `amountGbp`. You are responsible for choosing an appropriate rate and retaining its source; the app has not yet established a verified tax policy for every accounting basis. Foreign-property IDs are not independently verified against HMRC property details. A country-only record is not sufficient evidence that it can be used in a 2026–27 foreign-property submission.
+For GBP records, leave exchange-rate columns empty or omit their mappings. For other currencies, the app checks that `sourceAmount × exchangeRate`, rounded to two decimal places, matches `amountGbp`. You are responsible for choosing an appropriate rate and retaining its source; the app has not yet established a verified tax policy for every accounting basis. Record entry does not verify foreign-property IDs; the submission route checks them against HMRC property details for 2026–27 onward. A country-only record cannot be used for a 2026–27 foreign-property update.
+
+Enter the appropriate date for your accounting basis: cash basis uses amounts received and paid, while traditional accounting recognises income and expenses when incurred. The app groups records by the date supplied; changing your accounting type does not rewrite dates or automatically calculate accruals or prepayments. Check your circumstances and supporting evidence. See [HMRC's digital-record guidance](https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/create-digital-records).
 
 ![Illustration of a foreign-property spreadsheet showing a euro receipt, exchange rate and country code](/images/csv-foreign-property-example.svg)
 
@@ -53,7 +55,9 @@ These are the codes accepted by the current record validator, not a determinatio
 | --- | --- | --- |
 | Self-employment | `turnover`, `other` | `costOfGoods`, `paymentsToSubcontractors`, `wagesAndStaffCosts`, `carVanTravelExpenses`, `premisesRunningCosts`, `maintenanceCosts`, `adminCosts`, `businessEntertainmentCosts`, `advertisingCosts`, `interestOnBankOtherLoans`, `financeCharges`, `irrecoverableDebts`, `professionalFees`, `depreciation`, `otherExpenses` |
 | UK property | `periodAmount`, `otherIncome`, `premiumsOfLeaseGrant`, `reversePremiums` | `premisesRunningCosts`, `repairsAndMaintenance`, `financialCosts`, `professionalFees`, `costOfServices`, `travelCosts`, `other`, `residentialFinancialCost` |
-| Foreign property | `rentIncome`, `premiumsOfLeaseGrant`, `otherPropertyIncome` | `premisesRunningCosts`, `repairsAndMaintenance`, `financialCosts`, `professionalFees`, `travelCosts`, `costOfServices`, `other` |
+| Foreign property | `rentIncome`, `premiumsOfLeaseGrant`, `otherPropertyIncome` | `premisesRunningCosts`, `repairsAndMaintenance`, `financialCosts`, `professionalFees`, `travelCosts`, `costOfServices`, `other`, `residentialFinancialCost` |
+
+Use `residentialFinancialCost` to distinguish applicable residential property finance costs from other finance costs. Recording a cost in that category does not establish eligibility or calculate relief. For a property update, review the separately entered unused prior-year balance and any other supplementary values; do not treat them as this year's transactions.
 
 ### Import in the app
 
@@ -107,6 +111,6 @@ A filtered file is not a full account export. If the download fails or is interr
 
 After deployment, sign in and open `/api/records/export` on the same app origin to download all your records as CSV. Add `?taxYear=2026-27`, `?businessId=YOUR_RECORD_BUSINESS_ID`, or `?fromDate=2026-04-06&toDate=2027-04-05` to filter it. A business filter can be combined with a tax-year or date filter, but tax year and explicit dates cannot be combined. A filtered file is not a full account export.
 
-The export includes archived records, record-history JSON and available submission-reference metadata. Submission references will remain empty until submission linking is implemented. Import batches and complete HMRC submission payloads are not included. The export is not a database backup.
+The export includes archived records, record-history JSON and available submission-reference metadata. Record-based quarterly submissions populate references. Import batches and complete HMRC submission payloads are not included. The export is not a database backup.
 
 Export headers use names such as `record_date` and `source_amount`; they are not the same as the import field names. To import selected exported records, map those headers explicitly, select one business, and review the rows carefully. Re-import creates new records; it does not restore the original IDs or history. Keep downloaded files private. Spreadsheet applications may interpret cells beginning with formula characters as formulas; treat an export as untrusted data and import text as text when opening it.

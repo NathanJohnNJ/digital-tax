@@ -1,5 +1,4 @@
 import { HMRC_CONFIG } from '@/config/hmrc';
-import { getFromDate, getToDate } from '@/app/api/utils/ukTaxYear';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   getCurrentHmrcAccessToken,
@@ -22,14 +21,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isObligationGroup(
-  value: unknown,
-): value is Record<string, unknown> & { obligationDetails: Record<string, unknown>[] } {
-  return isRecord(value)
-    && Array.isArray(value.obligationDetails)
-    && value.obligationDetails.every(isRecord);
-}
-
 function messageFrom(body: unknown) {
   if (isRecord(body) && typeof body.message === 'string') return body.message;
   return 'HMRC quarterly update history request failed';
@@ -43,10 +34,6 @@ function isNotFound(body: unknown) {
   return codeFrom(body) === 'MATCHING_RESOURCE_NOT_FOUND';
 }
 
-function isNoObligationsFound(body: unknown) {
-  return codeFrom(body) === 'NO_OBLIGATIONS_FOUND';
-}
-
 class HmrcResponseError extends Error {
   constructor(
     readonly status: number,
@@ -55,30 +42,6 @@ class HmrcResponseError extends Error {
   ) {
     super(messageFrom(body));
   }
-}
-
-function listObligations(body: unknown): Record<string, unknown>[] | undefined {
-  if (!isRecord(body) || !Array.isArray(body.obligations)) return undefined;
-  if (!body.obligations.every(isObligationGroup)) return undefined;
-  return body.obligations.flatMap((item) => item.obligationDetails);
-}
-
-function receivedDateForPeriod(obligations: Record<string, unknown>[], periodEndDate?: string) {
-  if (!periodEndDate) return undefined;
-  const exactMatch = obligations.find((obligation) =>
-    obligation.periodEndDate === periodEndDate && obligation.status === 'fulfilled' && typeof obligation.receivedDate === 'string',
-  );
-  if (exactMatch && typeof exactMatch.receivedDate === 'string') return exactMatch.receivedDate;
-
-  const coveringUpdates = obligations
-    .filter((obligation) =>
-      typeof obligation.periodEndDate === 'string' &&
-      obligation.periodEndDate <= periodEndDate &&
-      obligation.status === 'fulfilled' &&
-      typeof obligation.receivedDate === 'string',
-    )
-    .sort((left, right) => String(right.periodEndDate).localeCompare(String(left.periodEndDate)));
-  return typeof coveringUpdates[0]?.receivedDate === 'string' ? coveringUpdates[0].receivedDate : undefined;
 }
 
 export async function POST(request: NextRequest) {
@@ -124,7 +87,7 @@ export async function POST(request: NextRequest) {
       ? `/individuals/business/self-employment/${nino}/${businessId}/cumulative/${taxYear}`
       : `/individuals/business/self-employment/${nino}/${businessId}/period/${taxYear}`;
     const summaryResponse = await fetch(`${HMRC_CONFIG.testApiUrl}${summaryPath}`, {
-      headers: { Accept: 'application/vnd.hmrc.5.0+json', ...apiHeaders },
+      headers: { Accept: 'application/vnd.hmrc.5.0+json', ...apiHeaders, 'Gov-Test-Scenario': 'STATEFUL' },
     });
     const summaryBody = readHmrcBody(await summaryResponse.text());
 
@@ -141,41 +104,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'HMRC returned an invalid submitted-updates response' }, { status: 502 });
     }
 
-    const obligationUrl = new URL(`${HMRC_CONFIG.testApiUrl}/obligations/details/${nino}/income-and-expenditure`);
-    obligationUrl.searchParams.set('businessId', businessId);
-    obligationUrl.searchParams.set('typeOfBusiness', 'self-employment');
-    obligationUrl.searchParams.set('fromDate', getFromDate(taxYear));
-    obligationUrl.searchParams.set('toDate', getToDate(taxYear));
-    const obligationsResponse = await fetch(obligationUrl, {
-      headers: { Accept: 'application/vnd.hmrc.3.0+json', ...apiHeaders },
-    });
-    const obligationsBody = readHmrcBody(await obligationsResponse.text());
-    let obligations: Record<string, unknown>[];
-    if (!obligationsResponse.ok) {
-      if (obligationsResponse.status === 404 && isNoObligationsFound(obligationsBody)) {
-        obligations = [];
-      } else {
-        throw new HmrcResponseError(obligationsResponse.status, obligationsBody, obligationsResponse.headers.get('X-CorrelationId'));
-      }
-    } else {
-      const parsedObligations = listObligations(obligationsBody);
-      if (!parsedObligations) {
-        console.error('HMRC obligations request returned an invalid response', {
-          status: obligationsResponse.status,
-        });
-        return NextResponse.json({ error: 'HMRC returned an invalid obligations response' }, { status: 502 });
-      }
-      obligations = parsedObligations;
-    }
-
     if (isCumulative) {
       const period = summaryBody as HmrcPeriod;
-      const end = period.periodDates?.periodEndDate;
       return NextResponse.json({
         updates: [{
           ...period,
           isCumulative: true,
-          receivedDate: receivedDateForPeriod(obligations, end),
         }],
       });
     }
@@ -193,7 +127,7 @@ export async function POST(request: NextRequest) {
 
       const detailResponse = await fetch(
         `${HMRC_CONFIG.testApiUrl}/individuals/business/self-employment/${nino}/${businessId}/period/${taxYear}/${encodeURIComponent(period.periodId)}`,
-        { headers: { Accept: 'application/vnd.hmrc.5.0+json', ...apiHeaders } },
+        { headers: { Accept: 'application/vnd.hmrc.5.0+json', ...apiHeaders, 'Gov-Test-Scenario': 'STATEFUL' } },
       );
       const detailBody = readHmrcBody(await detailResponse.text());
       if (!detailResponse.ok) {
@@ -208,10 +142,6 @@ export async function POST(request: NextRequest) {
 
     const updates = details
       .filter((period): period is HmrcPeriod => period !== null)
-      .map((period) => ({
-        ...period,
-        receivedDate: receivedDateForPeriod(obligations, period.periodDates?.periodEndDate),
-      }))
       .sort((left, right) => String(left.periodDates?.periodStartDate).localeCompare(String(right.periodDates?.periodStartDate)));
 
     return NextResponse.json({ updates });

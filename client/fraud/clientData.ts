@@ -38,24 +38,12 @@ const getDeviceID = async () => {
   return existing;
 }
 
-export function getLondonUtcOffset(date = new Date()) {
-  // Get the offset in minutes for Europe/London at the given date
-  const formatter = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/London',
-    timeZoneName: 'short'
-  });
-
-  const parts = formatter.formatToParts(date);
-  const tzName = parts.find(p => p.type === 'timeZoneName')?.value;
-
-  // BST = UTC+1, GMT = UTC+0
-  const offsetHours = tzName === 'BST' ? 1 : 0;
-
-  // Format as UTC±hh:mm
-  const sign = offsetHours >= 0 ? '+' : '-';
-  const hh = String(Math.abs(offsetHours)).padStart(2, '0');
-  const mm = '00';
-
+export function getDeviceUtcOffset(date = new Date()) {
+  // getTimezoneOffset is UTC minus local time, including local daylight saving.
+  const offsetMinutes = -date.getTimezoneOffset();
+  const sign = offsetMinutes < 0 ? '-' : '+';
+  const hh = String(Math.floor(Math.abs(offsetMinutes) / 60)).padStart(2, '0');
+  const mm = String(Math.abs(offsetMinutes) % 60).padStart(2, '0');
   return `UTC${sign}${hh}:${mm}`;
 }
 
@@ -64,7 +52,7 @@ export async function buildClientPayload(){
   const screenDetails = await getScreenDetails();
 
   const userAgent = navigator.userAgent;
-  const timezone = getLondonUtcOffset();
+  const timezone = getDeviceUtcOffset();
   const windowSize = `width=${window.innerWidth}&height=${window.innerHeight}`;
   return {
     connectionMethod: 'WEB_APP_VIA_SERVER',

@@ -2,7 +2,7 @@
 
 import { useUser } from "@auth0/nextjs-auth0/client";
 import HMRCButton from './auth/hmrcAccountLinkButton';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { buildClientPayload } from '@/client/fraud/clientData';
 import BusinessButton from './ui/account/BusinessButton';
 
@@ -18,11 +18,27 @@ function getInitials(name?: string | null, email?: string | null): string {
 }
 
 export default function Profile({ hmrcConnected }: { hmrcConnected: boolean }) {
+  const { user, isLoading } = useUser();
+
+  if (isLoading) return <p className="text-xs text-gray-500">Loading...</p>;
+  if (!user) return null;
+  if (!user.sub) return <p role="alert">Unable to identify your account.</p>;
+
+  return <ProfileDetails key={user.sub} user={user} hmrcConnected={hmrcConnected} />;
+}
+
+function ProfileDetails({ user, hmrcConnected }: {
+  user: NonNullable<ReturnType<typeof useUser>['user']>;
+  hmrcConnected: boolean;
+}) {
   const [ shown, setShown ] = useState(false);
   const [ entered, setEntered ] = useState(false);
   const [ nino, setNino ] = useState("");
   const [ businessList, setBusinessList ] = useState<any>(null);
-  const { user, isLoading } = useUser();
+  const [ accountLoaded, setAccountLoaded ] = useState(false);
+  const [ saving, setSaving ] = useState(false);
+  const [ error, setError ] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const connected = hmrcConnected;
 
   function touchHandler(){
@@ -32,43 +48,74 @@ export default function Profile({ hmrcConnected }: { hmrcConnected: boolean }) {
     }, 3000);
   }
 
-  async function NIHandler(nextNino: string){
-    const regex = /^[A-Z]{2}\d{6}[A-Z]$/;
-    if (!regex.test(nextNino)) {
-      return;
-    }
-
-    const saveResponse = await fetch('/api/db', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nino: nextNino }),
-    });
-    if (!saveResponse.ok) {
-      console.error('Unable to save the National Insurance number', await saveResponse.text());
-      return;
-    }
-    setEntered(true);
-
+  async function loadBusinesses(nextNino: string, signal: AbortSignal) {
     const clientData = await buildClientPayload();
+    if (signal.aborted) return;
     const businessResponse = await fetch('/api/hmrc/userRestrictedAuth/businessList', {
       method: 'POST',
-      body: JSON.stringify({ clientData, nino: nextNino })
+      body: JSON.stringify({ clientData, nino: nextNino }),
+      signal,
     });
+    if (!businessResponse.ok) {
+      throw new Error(`Business lookup failed with status ${businessResponse.status}`);
+    }
     const businessData = await businessResponse.json();
-    if(businessResponse.ok){
-      setBusinessList(businessData);
+    if (!signal.aborted) setBusinessList(businessData);
+  }
+
+  async function NIHandler(nextNino: string){
+    if (!/^[A-Z]{2}\d{6}[A-D]$/.test(nextNino)) {
+      setError('Enter a valid National Insurance number in the format AA000000A.');
+      return;
+    }
+    const signal = abortRef.current?.signal;
+    if (!signal || signal.aborted || !accountLoaded || entered || saving) return;
+
+    setSaving(true);
+    setError(null);
+    try {
+      const saveResponse = await fetch('/api/db', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nino: nextNino, onlyIfMissing: true }),
+        signal,
+      });
+      if (saveResponse.status === 409) {
+        setAccountLoaded(false);
+        setError('Your account details have changed. Please refresh before continuing.');
+        return;
+      }
+      if (!saveResponse.ok) throw new Error(`Account update failed with status ${saveResponse.status}`);
+      if (signal.aborted) return;
+      setEntered(true);
+      try {
+        await loadBusinesses(nextNino, signal);
+      } catch (error) {
+        if (!signal.aborted) {
+          console.error('Unable to load businesses', error);
+          setError('Your National Insurance number was saved, but businesses could not be loaded.');
+        }
+      }
+    } catch (error) {
+      if (!signal.aborted) {
+        console.error('Unable to save the National Insurance number', error);
+        setError('Unable to save your National Insurance number. Please try again.');
+      }
+    } finally {
+      if (!signal.aborted) setSaving(false);
     }
   }
 
   useEffect(() => {
-    if (!user?.sub) {
-      return;
-    }
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     async function checkForNino(){
       try {
         const response = await fetch('/api/db', {
-          method: 'GET'
+          method: 'GET',
+          cache: 'no-store',
+          signal: controller.signal,
         });
         if (!response.ok) {
           throw new Error(`Account lookup failed with status ${response.status}`);
@@ -76,37 +123,52 @@ export default function Profile({ hmrcConnected }: { hmrcConnected: boolean }) {
         const userDetails = await response.json();
         const nextNino = userDetails?.ni_number ?? "";
 
+        if (controller.signal.aborted) return;
         setNino(nextNino);
         setEntered(Boolean(nextNino));
+        setAccountLoaded(true);
 
         if (nextNino) {
-          await NIHandler(nextNino);
+          try {
+            await loadBusinesses(nextNino, controller.signal);
+          } catch (error) {
+            if (!controller.signal.aborted) {
+              console.error('Unable to load businesses', error);
+              setError('Unable to load your businesses. Please try again later.');
+            }
+          }
         }
       } catch (error) {
-        console.error('Unable to load account details', error);
+        if (!controller.signal.aborted) {
+          console.error('Unable to load account details', error);
+          setError('Unable to load your account details. Please refresh and try again.');
+        }
       }
     }
 
     async function addCookiesPreferences(){
       try{
         const cookiesResponse = await fetch('/api/cookies', {
-          method: 'GET'
+          method: 'GET',
+          signal: controller.signal,
         });
         if (!cookiesResponse.ok) {
           throw new Error(`Cookie preferences lookup failed with status ${cookiesResponse.status}`);
         }
         return cookiesResponse;
       } catch(error){
-        console.error('Unable to load cookie preferences', error);
+        if (!controller.signal.aborted) console.error('Unable to load cookie preferences', error);
       }
     }
 
     checkForNino();
     addCookiesPreferences();
-  }, [user]);
+    return () => {
+      controller.abort();
+      abortRef.current = null;
+    };
+  }, []);
 
-  if (isLoading) return <p className="text-xs text-gray-500">Loading...</p>;
-  if (!user) return null;
   return (
     <div className="flex w-full min-w-0 flex-col items-center gap-4 lg:flex-row lg:items-start lg:justify-center">
       <div className="flex w-full max-w-xl flex-col justify-center items-center gap-2 bg-linear-to-tr from-gray-200 to-40% to-gray-50 rounded-4xl p-4 text-[14px] text-gray-700 border-2 border-blue-500 shadow-2xl">
@@ -167,10 +229,12 @@ export default function Profile({ hmrcConnected }: { hmrcConnected: boolean }) {
               connected &&
               <div className="relative flex w-full flex-wrap items-center gap-2 rounded-2xl border border-gray-500 bg-linear-to-tr from-gray-300 via-gray-300 to-gray-100 py-1.5 pr-1.5 pl-4 text-[14px] text-gray-700">
                 <span className="truncate font-semibold" title="National Insurance number">N.I. Number</span>
-                <input id="nino" name="nino" className="min-w-0 w-28 bg-white/90 rounded-lg pl-3 font-light" disabled={entered} placeholder="AA000000A" value={nino} onChange={e=>setNino(e.target.value)} />
+                <input id="nino" name="nino" aria-label="National Insurance number" className="min-w-0 w-28 bg-white/90 rounded-lg pl-3 font-light" disabled={!accountLoaded || entered || saving} placeholder="AA000000A" value={nino} onChange={e=>setNino(e.target.value)} />
                 <button
+                  aria-label="Save National Insurance number"
                   className="w-7 h-7 bg-gray-500 rounded-full flex items-center justify-center text-white text-[10px] font-semibold shrink-0"
                   onClick={() => NIHandler(nino)}
+                  disabled={!accountLoaded || entered || saving}
                 >
                   <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
                     <path d="M1 4L3.5 6.5L9 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
@@ -190,6 +254,7 @@ export default function Profile({ hmrcConnected }: { hmrcConnected: boolean }) {
                 }
                 </div>
               }
+            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 import { auth0 } from '@/lib/auth0';
 import { buildVendorForwardedHeader } from './buildVendorForwarded';
 import { buildVendorLicenseIDs } from './buildVendorLicenseIDs';
@@ -13,8 +13,23 @@ function getConfiguredHeader(request: Request, environmentVariable: string): str
   return value || undefined;
 }
 
+// Reject known private, local and non-unicast ranges. This does not establish
+// that an address is globally reachable or that a proxy header is trustworthy.
+const nonPublicIps = new BlockList();
+for (const [address, prefix] of [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
+  ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16],
+  ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4],
+] as const) nonPublicIps.addSubnet(address, prefix, 'ipv4');
+for (const [address, prefix] of [
+  ['::', 128], ['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8],
+] as const) nonPublicIps.addSubnet(address, prefix, 'ipv6');
+
 function getPublicIp(value: string | undefined): string | undefined {
-  return value && isIP(value) ? value : undefined;
+  if (!value) return undefined;
+  const family = isIP(value);
+  if (!family || nonPublicIps.check(value, family === 4 ? 'ipv4' : 'ipv6')) return undefined;
+  return value;
 }
 
 function getClientPublicPort(request: Request): string | undefined {
@@ -80,11 +95,11 @@ export async function buildFraudPreventionHeaders(client: FraudClientData, reque
     if (publicPort) headers['Gov-Client-Public-Port'] = publicPort;
   }
 
-  if (serverPublicIp) {
+  // A configured public ingress is not evidence that a local/private request
+  // actually reached it. Without a trusted public client IP the path is unknown.
+  if (serverPublicIp && clientPublicIp) {
     headers['Gov-Vendor-Public-IP'] = serverPublicIp;
-    if (clientPublicIp) {
-      headers['Gov-Vendor-Forwarded'] = buildVendorForwardedHeader(clientPublicIp, [serverPublicIp]);
-    }
+    headers['Gov-Vendor-Forwarded'] = buildVendorForwardedHeader(clientPublicIp, [serverPublicIp]);
   }
 
   return headers;
