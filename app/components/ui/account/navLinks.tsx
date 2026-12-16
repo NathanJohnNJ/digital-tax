@@ -17,7 +17,7 @@ const links = [
   { name: 'Account Home', href: '/account', icon: HomeIcon },
   { name: 'Business Overview', href: '/account/business-overview', icon: BriefcaseIcon},
   { name: 'Income/Expendature', href: '/account/income', icon: DocumentCurrencyPoundIcon },
-  { name: 'Import records', href: '/account/records/import', icon: ArrowUpTrayIcon },
+  { name: 'Digital records', href: '/account/records', icon: ArrowUpTrayIcon },
   { name: 'Quarterly Updates', href: '/account/quarterly', icon: SquaresPlusIcon },
   { name: 'End of Year Tax Return', href: '/account/taxReturn', icon: CalendarDaysIcon }
 ];

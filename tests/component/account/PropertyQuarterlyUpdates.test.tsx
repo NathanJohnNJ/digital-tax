@@ -8,6 +8,24 @@ vi.mock('@/client/fraud/clientData', () => ({ buildClientPayload: vi.fn().mockRe
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Property quarterly update', () => {
+  it('reuses the reviewed submission reference when retrying the same property update', async () => {
+    vi.stubGlobal('crypto', { randomUUID: () => '33333333-3333-4333-8333-333333333333' });
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({ records: [], fingerprint: 'b'.repeat(64), cumulativePayload: {} }))
+      .mockResolvedValueOnce(Response.json({ error: 'Transport outcome unknown', submissionId: '33333333-3333-4333-8333-333333333333' }, { status: 502 }))
+      .mockResolvedValueOnce(Response.json({ success: true, submissionId: '33333333-3333-4333-8333-333333333333' })));
+    render(<PropertyQuarterlyUpdates nino="AA123456A" businessId="XAIS12345678910" businessType="uk-property" startDate="2025-04-06" endDate="2025-07-05" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Review saved records' }));
+    expect(await screen.findByText('Exact proposed HMRC payload')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /I reviewed the records/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit reviewed update' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    const failedBody = JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit reviewed update' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    const retryBody = JSON.parse(String(vi.mocked(fetch).mock.calls[2][1]?.body));
+    expect(retryBody.submissionId).toBe(failedBody.submissionId);
+  });
   it('reviews explicit supplemental evidence and submits the reviewed payload reference', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(Response.json({ records: [], fingerprint: 'a'.repeat(64), cumulativePayload: { fromDate: '2025-04-06', toDate: '2025-07-05', ukProperty: { expenses: { residentialFinancialCostsCarriedForward: 12.34 } } } }))

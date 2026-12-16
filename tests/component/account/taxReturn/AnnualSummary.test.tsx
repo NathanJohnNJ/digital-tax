@@ -163,6 +163,25 @@ describe('AnnualSummary', () => {
     expect(await screen.findByRole('button', { name: 'Save annual summary with HMRC' })).toBeDisabled();
   });
 
+  it('shows annual reconciliation evidence from the server when requested', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(apiResponse({ submission: null }))
+      .mockResolvedValueOnce(apiResponse({
+        reconciliation: {
+          available: true,
+          hmrcVsSnapshotDeltas: [{ path: 'periodIncome.turnover', left: 100, right: 120, delta: 20 }],
+        },
+      }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<AnnualSummary nino="AB123456C" businessId="XAIS12345678910" startDate="2025-04-06" endDate="2026-04-05" />);
+    await screen.findByRole('button', { name: 'Save annual summary with HMRC' });
+    fireEvent.click(screen.getByRole('button', { name: 'Reconcile annual figures' }));
+    expect(await screen.findByText('Annual reconciliation — quarterly and saved records')).toBeInTheDocument();
+    expect(await screen.findByText(/evidence comparison only/i)).toBeInTheDocument();
+    const reconcileRequest = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    expect(reconcileRequest).toMatchObject({ action: 'reconcile', businessId: 'XAIS12345678910', taxYear: '2025-26' });
+  });
+
   it('reuses the same attempt reference when retrying after a lost response', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(apiResponse({ submission: null }))

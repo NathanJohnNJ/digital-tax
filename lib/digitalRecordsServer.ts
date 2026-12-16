@@ -20,6 +20,7 @@ export const RECORD_COLUMNS = `
   foreign_property_id::text AS "foreignPropertyId",
   foreign_property_country_code AS "foreignPropertyCountryCode",
   version,
+  archived_at AS "archivedAt",
   created_at AS "createdAt",
   updated_at AS "updatedAt"
 `;
@@ -77,14 +78,15 @@ export async function findRecordBusiness(
   userId: string,
   businessId: string,
   client: Pick<PoolClient, "query"> | typeof pool = pool,
+  includeInactive = false,
 ): Promise<RecordBusiness | null> {
   const result = await client.query<RecordBusiness>(
     `
       SELECT id::text, type_of_business, hmrc_business_id
       FROM public.record_businesses
-      WHERE user_id = $1 AND id = $2 AND is_active = true
+      WHERE user_id = $1 AND id = $2 AND ($3::boolean OR is_active = true)
     `,
-    [userId, businessId],
+    [userId, businessId, includeInactive],
   );
   return result.rows[0] ?? null;
 }

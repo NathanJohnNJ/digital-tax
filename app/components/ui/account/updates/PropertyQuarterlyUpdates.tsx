@@ -23,12 +23,21 @@ function validDate(value?: string): value is string {
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
+function displayDate(value: string) {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${value}T00:00:00Z`));
+}
 
 export default function PropertyQuarterlyUpdates({ nino, businessId, businessType, startDate, endDate, selectedTaxYear }: {
   nino?: string; businessId?: string; businessType: PropertyType; startDate?: string; endDate?: string; selectedTaxYear?: string;
 }) {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const reviewRevision = useRef(0);
+  const submissionIdRef = useRef<string | undefined>(undefined);
   const [preview, setPreview] = useState<Preview>();
   const [reviewedExtras, setReviewedExtras] = useState<Record<string, unknown>[]>([]);
   const [history, setHistory] = useState<Snapshot[]>();
@@ -72,6 +81,7 @@ export default function PropertyQuarterlyUpdates({ nino, businessId, businessTyp
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to review records.');
       if (revision !== reviewRevision.current) return;
+      submissionIdRef.current = crypto.randomUUID();
       setReviewedExtras(extras); setPreview(result);
     } catch (error) { if (revision === reviewRevision.current) setMessage(error instanceof Error ? error.message : 'Unable to review records.'); }
     finally { setBusy(false); }
@@ -79,7 +89,8 @@ export default function PropertyQuarterlyUpdates({ nino, businessId, businessTyp
   async function submit() {
     if (!nino || !businessId || !endDate || !preview?.fingerprint || !confirmed || busy) return;
     setBusy(true); setMessage('');
-    const submissionId = crypto.randomUUID();
+    const submissionId = submissionIdRef.current ?? crypto.randomUUID();
+    submissionIdRef.current = submissionId;
     try {
       const clientData = await buildClientPayload();
       const response = await fetch('/api/records/quarterly-submit', {
@@ -89,6 +100,7 @@ export default function PropertyQuarterlyUpdates({ nino, businessId, businessTyp
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Check HMRC before retrying.');
       setMessage(`HMRC Sandbox received the update. Submission reference: ${submissionId}`);
+      submissionIdRef.current = undefined;
       setPreview(undefined); setConfirmed(false);
     } catch (error) { setMessage(`${error instanceof Error ? error.message : 'Check HMRC before retrying.'} Submission reference: ${submissionId}`); }
     finally { setBusy(false); }
@@ -173,6 +185,7 @@ export default function PropertyQuarterlyUpdates({ nino, businessId, businessTyp
       </fieldset>
       <button type="button" onClick={review} disabled={busy} className="mt-4 w-fit rounded-lg bg-linear-to-tr from-blue-700 to-blue-400 px-4 py-2 font-semibold text-white shadow-sm hover:to-blue-500 disabled:cursor-not-allowed disabled:opacity-50">Review saved records</button>
       {preview && <div className="mt-4 text-sm text-gray-700">
+        <p className="font-semibold">Environment: HMRC Sandbox; business: {businessId}; tax year: {taxYear}; period: {displayDate(fromDate)} to {displayDate(endDate)}.</p>
         {preview.mappingError && <p role="alert" className="font-semibold text-red-700">{preview.mappingError}</p>}
         {preview.records.length === 0 ? <p>No active records in this range.</p> : <details><summary className="cursor-pointer font-semibold">Included records</summary><ul>{preview.records.map((record) => <li key={record.id}>{record.date} — {record.recordType} — {record.category}: £{record.amountGbp} — {record.description || 'No description'} (version {record.version}) {record.foreignPropertyId || record.foreignPropertyCountryCode || ''}</li>)}</ul></details>}
         {preview.fingerprint && <><h3 className="mt-3 font-bold">Exact proposed HMRC payload</h3><pre className="mt-2 overflow-auto text-sm text-gray-700">{JSON.stringify(preview.cumulativePayload, null, 2)}</pre><label className="mt-3 flex items-start gap-2"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-1" />I reviewed the records and all supplementary values, including omitted values, and understand this replaces the Sandbox cumulative update.</label><button type="button" onClick={submit} disabled={!confirmed || busy} className="mt-4 w-fit rounded-lg bg-linear-to-tr from-blue-700 to-blue-400 px-4 py-2 font-semibold text-white shadow-sm hover:to-blue-500 disabled:cursor-not-allowed disabled:opacity-50">Submit reviewed update</button></>}

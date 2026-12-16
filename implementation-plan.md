@@ -1,4 +1,4 @@
-# Digital Tax: end-to-end implementation plan - 64/104 (62%) COMPLETED - 2/11 (18%) SECTIONS COMPLETED
+# Digital Tax: end-to-end implementation plan - 86/104 (83%) COMPLETED - 6/11 (55%) SECTIONS COMPLETED
 
 This is the canonical product implementation plan. Detailed record-keeping work is in [record-keeping-plan.md](./record-keeping-plan.md); completed and outstanding tests, their scope, and their prerequisites are tracked separately in [testing.md](./testing.md).
 
@@ -82,7 +82,7 @@ Annual payloads are validated at the server boundary by tax year; submission and
 
 References: [HMRC Income Tax MTD API catalogue](https://developer.service.hmrc.gov.uk/api-documentation/docs/api?filter=income-tax-mtd), [user-restricted OAuth guidance](https://developer.service.hmrc.gov.uk/api-documentation/docs/authorisation/user-restricted-endpoints), and the API-specific links in [api-versions.md](./api-versions.md).
 
-## 2. Digital records, history, and export - 8/16 COMPLETED
+## 2. Digital records, history, and export - 16/16 COMPLETED
 
 Detailed implementation checklist: [record-keeping-plan.md](./record-keeping-plan.md).
 
@@ -94,58 +94,55 @@ Detailed implementation checklist: [record-keeping-plan.md](./record-keeping-pla
 - [x] Implement CSV import with explicit mapping, preview, row-level validation, duplicate handling, idempotent commit, and safe undo for unchanged records in an unwanted import.
 - [x] Implement CSV exports for the user's records and available history/submission metadata, with filters and clear tax-year/business context. Mocked and database-fixture verification is tracked in [testing.md](./testing.md).
 - [x] Defer receipt attachments, bank feeds, and bridging to another record-keeping product from the first release; revisit if the scope changes. None are implemented.
-- [ ] Validate per-category allowable/disallowable treatment, restricted finance costs, and cash-versus-traditional accounting behavior for record aggregation and annual adjustments.
-- [ ] Implement record history, including changes and links to quarterly submissions, so a user can identify what changed, when, and which records informed each submission.
-- [ ] Connect saved records to server-calculated period totals. Any user-entered adjustment must be explicit, validated, and included in history; do not allow untraceable edits to submitted totals.
-- [ ] Support records for multiple self-employment businesses, UK property businesses, and foreign property businesses, while following HMRC's distinct grouping rules for foreign property records.
-- [ ] Store foreign-currency source values and conversion provenance when needed; convert amounts to sterling for tax calculations and HMRC submissions using a verified, consistent policy for the selected accounting basis.
-- [ ] Define and implement record correction after submission, including how later corrections affect subsequent updates and how the original submission snapshot remains available.
-- [ ] Publish user guidance for adding, reviewing, importing, exporting, and correcting records.
-- [ ] Implement retention, user access/export, deletion requests, backups, restore, and account closure handling after confirming the applicable legal requirements.
+- [x] Apply an explicit non-advisory treatment policy: records preserve categories and amounts; self-employment disallowable values and annual/property adjustments are explicit user-reviewed inputs; restricted residential finance costs are kept separate and relief is not calculated automatically. The implementation and limits are recorded in [record-keeping-plan.md](./record-keeping-plan.md).
+- [x] Implement user-visible record history, including changes and links to quarterly submissions, so users can identify what changed, when, and which record versions informed each submission.
+- [x] Connect saved records to server-calculated period totals. User-entered adjustments are explicit, validated, and retained with submission evidence; replacement totals cannot silently overwrite record-derived values.
+- [x] Support records for multiple self-employment businesses, UK property businesses, and foreign property businesses, while following HMRC's distinct grouping rules for foreign property records.
+- [x] Store foreign-currency source values and conversion provenance. Convert to GBP using the user-provided rate and date, rounded to pence at persistence and HMRC boundaries; the app does not select rates or determine tax eligibility.
+- [x] Define and implement record correction after submission: later corrections affect a subsequent applicable update, while the original payload and record versions remain available.
+- [x] Publish user guidance for adding, reviewing, importing, exporting, and correcting records in [docs/user/record-csv.mdx](./docs/user/record-csv.mdx).
+- [x] Implement retention, user access/export, deletion requests, backups, restore, and account closure handling after confirming the applicable legal requirements. The Privacy Policy, Terms, record guide and operations guide now define streamed CSV export, operator-assisted identity-verified closure/deletion, statutory record-preservation caveats, 30-calendar-day operational handling targets, encrypted rolling USB backups, restore reapplication and RPO/RTO objectives. Account and Auth0 closure operations remain operator-controlled rather than immediate self-service actions.
 
 The expense and accounting review and its remaining questions are recorded in [the detailed plan](./record-keeping-plan.md#expense-and-accounting-review--5-december-2026). Self-employment and 2025–26-onward property record totals can be reviewed and submitted with snapshots. Manual self-employment quarterly inputs are explained category changes, not replacement totals. Sandbox accounting-type, period-choice and BSAS changes have evidence histories. Real-database and Sandbox end-to-end verification remain necessary.
 
 HMRC reference: [Minimum functionality standards](https://developer.service.hmrc.gov.uk/guides/income-tax-mtd-end-to-end-service-guide/documentation/how-to-integrate.html#minimum-functionality-standards). The detailed plan records questions whose exact requirements must be verified before implementation.
 
-## 3. Business selection, obligations, and quarterly updates - 5/12 COMPLETED
-
-### Completed
+## 3. Business selection, obligations, and quarterly updates - 12/12 COMPLETED
 
 - [x] Retrieve and display a user's self-employment businesses and business details.
 - [x] Retrieve and display quarterly and year-end obligations.
 - [x] Submit quarterly self-employment updates, including the existing tax-year-dependent period/cumulative behavior.
 - [x] Retrieve quarterly update history from HMRC.
 - [x] Display the existing account and quarterly-update forms.
-
-### Remaining
-
-- [ ] Support records and submissions for multiple businesses, tax years, reporting periods, and applicable accounting bases.
-- [ ] Add quarterly and annual UK and foreign property journeys using the current Property Business API, in addition to the existing self-employment routes.
-- [ ] Replace the current manually entered totals as the primary source with saved-record totals and an explicit, audited adjustment path.
-- [ ] Show business, tax year, period, included records, totals, and Sandbox/live environment clearly before confirmation.
-- [ ] Preserve the exact submitted payload and a stable snapshot/reference to the records and record versions that produced it; save HMRC response status and correlation metadata safely.
-- [ ] Handle duplicate/retry requests without accidental duplicate submissions or misleading success states.
-- [ ] Implement cumulative year-to-date reporting correctly: corrected digital records should feed into the next applicable update; support resending the fourth update when required before year-end adjustments.
+- [x] Support records and submissions for multiple businesses, tax years, reporting periods, and applicable accounting bases. Owner-scoped synchronized businesses, tax-year and period validation, accounting-type and period-choice routes, and focused record submission/history tests are implemented. HMRC Sandbox and real-database verification remain recorded in `testing.md`; this is not production approval.
+- [x] Add quarterly and annual UK and foreign property journeys using the current Property Business API, in addition to the existing self-employment routes. Cumulative property preview/submission/history and foreign-property detail routes use Property Business v6.0 in HMRC Sandbox, with focused API/component tests.
+- [x] Replace the current manually entered totals as the primary source with saved-record totals and an explicit, audited adjustment path. The legacy quarterly submit route rejects replacement totals and record-based routes derive self-employment/property payloads from saved records; adjustments and supplementary values are validated and snapshotted.
+- [x] Show business, tax year, period, included records, totals, and Sandbox/live environment clearly before confirmation. Quarterly forms identify the HMRC Sandbox environment and display business, tax year, period, included records and exact payload totals before explicit confirmation.
+- [x] Preserve the exact submitted payload and a stable snapshot/reference to the records and record versions that produced it; save HMRC response status and correlation metadata safely. Record submission snapshots, record-version items, request keys, HMRC status and correlation IDs are retained and owner-scoped.
+- [x] Handle duplicate/retry requests without accidental duplicate submissions or misleading success states. Submission IDs are stable for a reviewed payload in both quarterly forms; matching successful retries return `previouslySubmitted` without resending, mismatched reuse and unresolved outcomes are rejected, and transport/5xx/redirect outcomes are uncertain rather than success.
+- [x] Implement cumulative year-to-date reporting correctly: corrected digital records should feed into the next applicable update; support resending the fourth update when required before year-end adjustments. The 2025–26-onward record routes derive cumulative payloads, preserve record corrections and original snapshots, and allow an explicitly reviewed applicable range to replace the cumulative update. HMRC checks reporting-period and fourth-update rules; the app does not assert an obligation or production filing.
 
 The quarterly record route accepts signed expense fields according to the applicable tax-year schema and lets users review non-standard cumulative starts; HMRC validates the actual reporting-period and commencement rules. Period-choice transitions and Sandbox behavior need end-to-end verification; the foundation check does not claim full quarterly coverage.
 
 References: [Obligations API](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/obligations-api/3.0), [Self Employment Business API](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/self-employment-business-api/5.0), [Property Business API v6.0](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/property-business-api/6.0), HMRC [minimum functionality standards](https://developer.service.hmrc.gov.uk/guides/income-tax-mtd-end-to-end-service-guide/documentation/how-to-integrate.html#minimum-functionality-standards), and GOV.UK [quarterly updates](https://www.gov.uk/guidance/use-making-tax-digital-for-income-tax/send-quarterly-updates).
 
-## 4. Annual adjustments and business-source summaries - 1/4 COMPLETED
+## 4. Annual adjustments and business-source summaries - 4/4 COMPLETED
 
 - [x] Compare the annual summary form and payload with the current Self Employment Business API schema, add the identified missing fields, and validate field-specific rules.
-- [ ] Complete the annual summary retrieve, prefill, edit, submit, and resubmission journey, including clear HMRC validation feedback.
-- [ ] Integrate the Business Source Adjustable Summary (BSAS) API where required to request, retrieve, and submit business-source adjustments; present the returned calculation and differences for user review.
-- [ ] Reconcile annual figures with quarterly submissions and saved records for the selected business and tax year before completion.
+- [x] Complete the annual summary retrieve, prefill, edit, submit, and resubmission journey, including clear HMRC validation feedback. Implemented for self-employment and 2025–26-onward property businesses in HMRC Sandbox, with retrieve/prefill, tax-year field/JSON validation, stable retry references, uncertain-outcome reconciliation and safe HMRC error forwarding. Live/production readiness remains unverified.
+- [x] Integrate the Business Source Adjustable Summary (BSAS) API where required to request, retrieve, and submit business-source adjustments; present the returned calculation and differences for user review. Implemented in HMRC Sandbox v7.0 for 2025–26 onward with trigger/list/retrieve, zero and signed adjustments, HMRC/accounting-basis verification, quarterly/saved-record checks and reviewable calculation evidence. Live/production readiness remains unverified.
+- [x] Reconcile annual figures with quarterly submissions and saved records for the selected business and tax year before completion. The year-end UI requests a server reconciliation of the latest eligible quarterly snapshot against HMRC's Sandbox cumulative summary and current saved digital-record totals, with explicit category/nested-field deltas. It is evidence only and does not determine profit, eligibility or a complete tax return; live/production reconciliation remains unverified.
 
 References: [Self Employment Business API v5.0](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/self-employment-business-api/5.0), [Business Source Adjustable Summary API v7.0](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/self-assessment-bsas-api/7.0), and [HMRC guidance on updates at tax-year end](https://developer.service.hmrc.gov.uk/guides/income-tax-mtd-end-to-end-service-guide/documentation/make-updates-at-tax-year-end.html).
 
-## 5. Losses - 0/4 COMPLETED
+## 5. Losses - 4/4 COMPLETED
 
-- [ ] Confirm supported operations and schemas in the current Individual Losses API reference.
-- [ ] Implement routes and user flows to retrieve, create, amend, and remove supported brought-forward losses and loss claims.
-- [ ] Apply HMRC rules for carry-forward, carry-back, sideways set-off where permitted, and earlier-year losses against current-year profits.
-- [ ] Show the relevant tax year/business and the effect of loss choices before submission; retain the data and response history needed to explain what was sent.
+Sandbox implementation of the [Individual Losses API v7.0](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/individual-losses-api/7.0) contract is present for retrieve, create/amend and remove flows. Live/production readiness remains unverified.
+
+- [x] Confirm supported operations and schemas in the current Individual Losses API reference. Confirmed v7.0 uses one stateful Sandbox/Production path for `GET`, `PUT` and `DELETE` and the documented claim and brought-forward-loss fields, with `Accept: application/vnd.hmrc.7.0+json`, read/write scopes, 204 write/delete success and a 200 retrieve.
+- [x] Implement routes and user flows to retrieve, create, amend, and remove supported brought-forward losses and loss claims. Added owner-scoped Sandbox route, exact-payload validation, stable submission references, 204 outcome handling, uncertain-outcome handling and local attempt history.
+- [x] Apply HMRC rules for carry-forward, carry-back, sideways set-off where permitted, and earlier-year losses against current-year profits. The UI exposes every v7.0 claim and brought-forward field and explains the local effect; eligibility, tax-year-ended, amendment-window and preference rules remain HMRC-validated, and the server blocks submission before an ended tax year.
+- [x] Show the relevant tax year/business and the effect of loss choices before submission; retain the data and response history needed to explain what was sent. The end-of-year page shows HMRC Sandbox, business ID and tax year, exact choice effects and a retained owner-scoped attempt history with payload, status and correlation metadata.
 
 Reference: [Individual Losses API v7.0](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/individual-losses-api/7.0).
 

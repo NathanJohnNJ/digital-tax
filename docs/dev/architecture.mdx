@@ -10,7 +10,7 @@
 
 ### Main components
 
-- `app/(pages)/account` contains the account interface, including business details, obligations, the income calculator, quarterly update form, and year-end summary.
+- `app/(pages)/account` contains the account interface, including business details, obligations, the digital-record workspace, quarterly update form, and year-end summary.
 - `app/api/hmrc/userRestrictedAuth` contains server routes for authorisation, business data, obligations, update history, and submissions.
 - `app/actions` contains the server-side helper that exchanges a new authorization code for HMRC tokens.
 - `client/fraud` collects browser-side client information; `app/api/utils` builds HMRC fraud-prevention headers for outbound requests.
@@ -28,7 +28,7 @@
 3. The server route validates applicable input, loads the user's encrypted HMRC token record, refreshes near-expiry access tokens under a per-user database row lock, builds request headers, and calls the HMRC test API.
 4. The route returns the HMRC result or an error to the browser for display.
 
-Quarterly submissions are prepared from saved digital records; reviewed adjustments, record versions, payloads and outcomes are stored as evidence before or after the Sandbox call. The older income calculator is illustrative and cannot submit replacement quarterly totals. The separate annual self-employment form sends its figures to Sandbox without the record-based quarterly snapshot safeguards. Database access uses the PostgreSQL pool in `lib/db.ts`.
+Quarterly submissions are prepared from saved digital records; reviewed adjustments, record versions, payloads and outcomes are stored as evidence before or after the Sandbox call. The record workspace uses authenticated same-origin routes for listing, filtering, correction, history and export; edits use optimistic version checks, and submitted record snapshots remain immutable. The older income calculator is illustrative and cannot submit replacement quarterly totals. The separate annual self-employment form sends its figures to Sandbox without the record-based quarterly snapshot safeguards. Database access uses the PostgreSQL pool in `lib/db.ts`.
 
 <br></br>
 
@@ -44,4 +44,4 @@ Before any production use, review token lifecycle and deployment secret rotation
 
 The Supabase CLI baseline in `supabase/migrations` captures the existing database schema and is recorded as applied on the linked project. It was checked by rebuilding a shadow database, comparing its schema with the remote, and running `supabase db push --remote --dry-run`. The SQL in `supabase/archive` is historical reference, not a migration to apply.
 
-For future schema changes, create an ordered migration with `supabase migration new <name>`, review and test it against a local or separate test database, then check `supabase migration list --remote` and `supabase db push --remote --dry-run` before applying it with `supabase db push --remote`. Confirm the target and review all pending migrations before deploying; don't make remote schema changes directly in the Dashboard. Establish encrypted backups and test recovery before relying on this workflow for customer data. A local `supabase db reset` destroys local database data; do not reset the shared remote database.
+For future schema changes, create an ordered migration with `supabase migration new <name>`, review and test it against a local or separate test database, then check `supabase migration list --remote` and `supabase db push --remote --dry-run` before applying it with `supabase db push --remote`. Confirm the target and review all pending migrations before deploying; don't make remote schema changes directly in the Dashboard. Prefer forward-fix migrations; do not apply destructive rollback SQL to a shared database. If recovery is required, restore an encrypted dump to an isolated target first, verify schema, roles, RLS and application behavior, and only then plan a controlled recovery. A local `supabase db reset` destroys local database data; do not reset the shared remote database. The backup scope and recovery procedure are in [ops/README.md](../../ops/README.md).

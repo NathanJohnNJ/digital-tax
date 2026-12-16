@@ -55,6 +55,35 @@ describe('annual submission upstream outcomes', () => {
     vi.restoreAllMocks();
   });
 
+  it('reconciles a saved and HMRC cumulative quarterly summary for annual review', async () => {
+    db.query.mockImplementation(async (sql: string) => {
+      if (sql.includes('string_agg(r.id::text')) return { rows: [{
+        recordBusinessId: 'owned', recordType: 'income', category: 'turnover', recordCount: '2',
+        amountGbp: '120.00', recordVersions: '1,2', records: [],
+      }] };
+      if (sql.includes('FROM public.record_businesses')) return { rows: [{ id: 'owned' }] };
+      if (sql.includes('FROM public.record_submission_snapshots s')) return { rows: [{
+        submissionId: '11111111-1111-4111-8111-111111111111',
+        fromDate: '2025-04-06', toDate: '2026-04-05', outcome: 'succeeded',
+        reconciliation: null,
+        payload: { periodDates: { periodStartDate: '2025-04-06', periodEndDate: '2026-04-05' }, periodIncome: { turnover: 100 } },
+      }] };
+      return { rows: [] };
+    });
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+      periodDates: { periodStartDate: '2025-04-06', periodEndDate: '2026-04-05' },
+      periodIncome: { turnover: 100 },
+    }));
+    const response = await POST(request('retrieve', { action: 'reconcile' }));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.reconciliation.available).toBe(true);
+    expect(body.reconciliation.savedPayload).toMatchObject({ periodIncome: { turnover: 120, other: 0 } });
+    expect(body.reconciliation.savedVsHmrcDeltas).toContainEqual({
+      path: 'periodIncome.turnover', left: 120, right: 100, delta: -20,
+    });
+  });
+
   it('treats the documented matching-resource 404 as no submission', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(Response.json({ code: 'MATCHING_RESOURCE_NOT_FOUND' }, { status: 404 }));
     const response = await POST(request('retrieve'));

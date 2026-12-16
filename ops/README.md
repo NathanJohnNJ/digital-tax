@@ -46,9 +46,48 @@ Before any restic command, verify that the expected USB UUID is mounted. A succe
 
 On 16 November 2026, the operator confirmed a manual service run succeeded, enabled the timer and ran `restic check --read-data` without errors. The first scheduled execution and an isolated restore have not yet been verified.
 
+The backup policy default is rolling retention of 35 daily, 8 weekly and 12 monthly snapshots. The script applies this policy with `restic forget --prune` after a successful database backup. This limits stale recovery copies, but it does not make them user-visible export files and it does not guarantee a backup is deleted at the exact time an account is closed. Account closure therefore requires live-data deletion and reapplication of the closure after any restore, as described in the Privacy Policy. Restic options and restore procedures must be rechecked before changing this default.
+
 ## Recovery verification
 
+The documented recovery objectives for the current partial-dump design are:
+
+- **Recovery Point Objective (RPO): 24 hours.** The free Supabase project has no managed backup/PITR service in this setup, and the USB workflow takes approximately daily snapshots. A database change made after the latest successful snapshot may not be recoverable.
+- **Recovery Time Objective (RTO): 24 hours.** This is an operational restoration target, not a Supabase or third-party service-level guarantee. It depends on Pi, USB, network, credential and isolated-database availability.
+- **Production safeguards:** SSL enforcement is enabled for the Supabase database connection, and the operational PostgreSQL connection should use `sslmode=verify-full`. Supabase remains the primary live database in London; the USB repository is an encrypted, separate recovery copy.
+
 Run `restic check` against the mounted repository and test a restore to an isolated disposable database, never to the shared live database. Compare schema, permissions, row-level security, migration history and representative data, and verify that the application can use the restored data. Restore requires compatible PostgreSQL tools, roles/extensions and dependencies that are not included in this partial dump; follow the current Supabase recovery guidance and verify the actual target before running any restore. Record the result in [the testing plan](../testing.md). Do not mark recovery complete based only on a successful backup or `restic check`.
+
+## Privacy, access, audit and incident procedures
+
+- Treat the account database, decrypted HMRC data, HMRC tokens, NI numbers, tax records, exports and fraud-prevention diagnostics as restricted data. Database and operator access must be limited to the controller and explicitly authorized operators.
+- Record only operation, UTC time, safe status and correlation identifiers in application logs. Do not log OAuth tokens, secrets, NI numbers, full payloads, descriptions, record contents or raw fraud-prevention values.
+- Protected PM2/operator logs must have a bounded retention period and restricted filesystem access. Before production, define log retention, alerting, and who can approve access.
+- For an access/export, correction or deletion request: verify identity, record the request and scope, verify that the requested account and user identifier match, respond within the UK GDPR one-month period (or document the lawful extension/clarification), provide a record export or correction evidence where applicable, and review statutory, legal-dispute and backup exceptions. Restriction means limiting processing to the minimum required while an exception or dispute is investigated.
+- For suspected data loss or unauthorized access: preserve minimal safe evidence, contain the affected credentials or sessions, identify whether personal data may be involved, assess the risk, and notify the ICO and affected users when required. The ICO's current guidance gives a 72-hour reporting target for qualifying controller breaches; the operator must not wait for all facts before escalating.
+- Restore or backup recovery must not restore closed account data without reapplying its closure. The closure procedure below is the live-database record of a verified closure; the operator must also record the completion and any backup/restoration exception.
+
+## Operator-assisted account closure
+
+Use [`scripts/digital-tax-account-close.sh`](../scripts/digital-tax-account-close.sh) only after identity verification and a decision on whether any statutory, dispute or other legal hold applies. The script deletes only live application data in the configured database. It does not delete the user's HMRC records, Auth0 identity or any provider account, and it cannot delete a snapshot that is already in the encrypted restic repository. Add the command to the closure record, including the verification date and exact app user identifier, but do not add credentials or taxpayer data to the repository.
+
+The script requires `DB_CONNECTION_STRING`, accepts exactly one of `--auth-id` or `--email`, shows whether one account was found, and requires the literal `DELETE` confirmation. It removes submission evidence, import and history rows, records, record businesses, HMRC tokens and the app `users` row in a database transaction.
+
+Run from a trusted operator shell:
+
+```sh
+DB_CONNECTION_STRING='<verified operator connection string>' \
+  scripts/digital-tax-account-close.sh --auth-id 'Auth0 subject' DELETE
+```
+
+Or:
+
+```sh
+DB_CONNECTION_STRING='<verified operator connection string>' \
+  scripts/digital-tax-account-close.sh --email 'verified@example.com' DELETE
+```
+
+After deletion, invalidate or transfer the operator decision through the support record. If a restore later returns the deleted account, re-run the closure procedure and record that this was applied after restoration.
 
 ## Application route diagnostics
 

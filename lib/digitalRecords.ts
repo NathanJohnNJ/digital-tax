@@ -146,7 +146,7 @@ export function parseDigitalRecordInput(
   let normalizedExchangeRateSource: string | null = null;
   if (sourceCurrency === "GBP") {
     if (
-      Number(sourceAmount) !== Number(amountGbp)
+      !isMatchingGbpConversion(sourceAmount, "1", amountGbp)
       || exchangeRate !== null
       || exchangeRateDate !== null
       || exchangeRateSource !== null
@@ -177,6 +177,7 @@ export function parseDigitalRecordInput(
 
   const rawForeignPropertyId = input.foreignPropertyId ?? null;
   const rawForeignPropertyCountryCode = input.foreignPropertyCountryCode ?? null;
+  const usesPropertyIds = recordDate >= "2026-04-06";
   if (
     (businessType === "foreign-property"
       && (
@@ -184,7 +185,7 @@ export function parseDigitalRecordInput(
         || (rawForeignPropertyCountryCode !== null
           && (typeof rawForeignPropertyCountryCode !== "string"
             || !/^[A-Z]{3}$/.test(rawForeignPropertyCountryCode)))
-        || (rawForeignPropertyId === null && rawForeignPropertyCountryCode === null)
+        || (usesPropertyIds ? rawForeignPropertyId === null : rawForeignPropertyCountryCode === null)
       ))
     || (businessType !== "foreign-property"
       && (rawForeignPropertyId !== null || rawForeignPropertyCountryCode !== null))

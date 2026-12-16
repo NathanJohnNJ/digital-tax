@@ -10,7 +10,7 @@ const log = join(temporaryDirectory, "restic-arguments");
 const script = resolve("scripts/digital-tax-backup.sh");
 
 writeFileSync(join(temporaryDirectory, "findmnt"), '#!/bin/sh\n[ "${MOUNT_MISSING:-0}" = 0 ] || exit 1\nprintf "%s\\n" "$MOUNT_UUID"\n', { mode: 0o755 });
-writeFileSync(join(temporaryDirectory, "restic"), '#!/bin/sh\nprintf "%s\\n" "$@" > "$TEST_LOG"\nexit "${RESTIC_EXIT:-0}"\n', { mode: 0o755 });
+writeFileSync(join(temporaryDirectory, "restic"), '#!/bin/sh\nprintf "%s\\n" "$@" >> "$TEST_LOG"\nexit "${RESTIC_EXIT:-0}"\n', { mode: 0o755 });
 after(() => rmSync(temporaryDirectory, { recursive: true }));
 
 function run(overrides = {}) {
@@ -34,6 +34,7 @@ test("streams the intended database schemas into restic", () => {
     "backup", "--stdin-filename", "digital-tax.dump", "--stdin-from-command", "--",
     "pg_dump", "--format=custom", "--compress=0", "--strict-names",
     "--schema=public", "--schema=supabase_migrations", "--no-owner", "--no-password",
+    "forget", "--keep-daily", "35", "--keep-weekly", "8", "--keep-monthly", "12", "--prune",
   ]);
 });
 

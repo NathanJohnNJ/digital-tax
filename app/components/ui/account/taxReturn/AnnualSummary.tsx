@@ -251,6 +251,7 @@ export default function AnnualSummary({ nino, businessId, startDate, endDate }: 
   const [currentHmrc, setCurrentHmrc] = useState<unknown>();
   const [checkNote, setCheckNote] = useState('');
   const [checkConfirmed, setCheckConfirmed] = useState(false);
+  const [annualReconciliation, setAnnualReconciliation] = useState<unknown>();
   const attempt = useRef<{ payload: string; id: string } | null>(null);
 
   async function loadHistory() {
@@ -280,6 +281,26 @@ export default function AnnualSummary({ nino, businessId, startDate, endDate }: 
       setCurrentHmrc(body.submission);
     } catch (error) { setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'Unable to retrieve the annual summary.' }); }
     finally { setSaving(false); }
+  }
+
+  async function reconcileAnnualFigures() {
+    if (!nino || !businessId || !taxYear) return;
+    setSaving(true);
+    setAnnualReconciliation(undefined);
+    try {
+      const clientData = await buildClientPayload();
+      const response = await fetch('/api/hmrc/userRestrictedAuth/annualSubmission', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reconcile', clientData, nino, businessId, businessType: 'self-employment', taxYear }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Unable to reconcile annual figures.');
+      setAnnualReconciliation(body.reconciliation);
+    } catch (error) {
+      setMessage({ kind: 'error', text: error instanceof Error ? error.message : 'Unable to reconcile annual figures.' });
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function reconcile(submissionId: string, decision: 'received' | 'not-received') {
@@ -629,8 +650,14 @@ export default function AnnualSummary({ nino, businessId, startDate, endDate }: 
           <div className="mt-2 flex flex-wrap gap-3">
             <button type="button" disabled={saving} onClick={reviewHistory} className="rounded-lg border border-blue-500 px-3 py-2 font-semibold text-blue-800 disabled:opacity-50">Show annual submission history</button>
             <button type="button" disabled={saving} onClick={retrieveCurrent} className="rounded-lg border border-blue-500 px-3 py-2 font-semibold text-blue-800 disabled:opacity-50">Retrieve current HMRC annual summary</button>
+            <button type="button" disabled={saving} onClick={reconcileAnnualFigures} className="rounded-lg border border-blue-500 px-3 py-2 font-semibold text-blue-800 disabled:opacity-50">Reconcile annual figures</button>
           </div>
           {loadError && message && <p role="status" className="my-3 font-semibold text-red-700">{message.text}</p>}
+          {annualReconciliation !== undefined && <details className="mt-3" open>
+            <summary className="cursor-pointer font-semibold">Annual reconciliation — quarterly and saved records</summary>
+            <p className="mt-2">This is an evidence comparison only. It does not calculate profit, apply allowances or determine tax eligibility. Annual adjustments and supplementary property values may legitimately explain differences.</p>
+            <pre className="mt-2 overflow-auto">{JSON.stringify(annualReconciliation, null, 2)}</pre>
+          </details>}
           {currentHmrc !== undefined && <details className="mt-3"><summary>Current HMRC summary</summary><pre className="overflow-auto">{JSON.stringify(currentHmrc, null, 2)}</pre></details>}
           {history && (history.length === 0 ? <p>No annual attempts recorded here.</p> : history.map((entry) => <div key={entry.submissionId} className="border-t border-sky-100 py-3">
             <p>{entry.createdAt} — {entry.outcome} — {entry.submissionId}</p>
