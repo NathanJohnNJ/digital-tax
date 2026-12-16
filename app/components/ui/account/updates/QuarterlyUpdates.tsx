@@ -148,6 +148,7 @@ export default function QuarterlyUpdates({ nino, businessId, startDate, endDate,
   const { replace } = useRouter();
   const incomeTransferRead = useRef(false);
   const reviewRevision = useRef(0);
+  const recordSubmissionId = useRef<string | undefined>(undefined);
   const [income, setIncome] = useState<Record<IncomeField, string>>({
     turnover: '0.00',
     other: '0.00',
@@ -271,6 +272,7 @@ export default function QuarterlyUpdates({ nino, businessId, startDate, endDate,
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'Unable to review digital records.');
       if (revision !== reviewRevision.current) return;
+      recordSubmissionId.current = crypto.randomUUID();
       setRecordPreview({ ...result, selectedBusinessId: businessId });
       setReviewedAdjustments(result.adjustments ?? []);
     } catch (error) {
@@ -287,7 +289,8 @@ export default function QuarterlyUpdates({ nino, businessId, startDate, endDate,
       || recordPreview.toDate !== endDate || submitting) return;
     setSubmitting(true);
     setMessage(undefined);
-    const submissionId = crypto.randomUUID();
+    const submissionId = recordSubmissionId.current ?? crypto.randomUUID();
+    recordSubmissionId.current = submissionId;
     try {
       const clientData = await buildClientPayload();
       const response = await fetch('/api/records/quarterly-submit', {
@@ -303,6 +306,7 @@ export default function QuarterlyUpdates({ nino, businessId, startDate, endDate,
         throw new Error(typeof result.error === 'string' ? result.error : 'Check HMRC and submission history before retrying.');
       }
       setMessage({ kind: 'success', text: `HMRC Sandbox received the record-based update. Submission reference: ${submissionId}` });
+      recordSubmissionId.current = undefined;
       setRecordPreview(undefined);
       setConfirmRecordSubmission(false);
     } catch (error) {
@@ -473,7 +477,8 @@ export default function QuarterlyUpdates({ nino, businessId, startDate, endDate,
               && recordPreview.fromDate === fromDate
               && recordPreview.toDate === endDate && (
               <div className="mt-4 text-sm text-gray-700">
-                <p>{displayDate(recordPreview.fromDate)} to {displayDate(recordPreview.toDate)}. Refresh after changing records.</p>
+                <p className="font-semibold">Environment: HMRC Sandbox; business: {businessId}; tax year: {taxYear}; period: {displayDate(recordPreview.fromDate)} to {displayDate(recordPreview.toDate)}.</p>
+                <p>Refresh after changing records.</p>
                 {recordPreview.totals.length === 0 ? <p>No active records in this range.</p> : (
                   <ul>
                     {recordPreview.totals.map((total) => (

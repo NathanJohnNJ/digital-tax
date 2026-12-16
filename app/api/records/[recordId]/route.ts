@@ -71,7 +71,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       if (!current) return { kind: "not-found" as const };
       if (current.version !== version) return { kind: "conflict" as const };
 
-      const business = await findRecordBusiness(auth.userId, current.recordBusinessId, client);
+      const business = await findRecordBusiness(auth.userId, current.recordBusinessId, client, true);
       if (!business) throw new Error("Digital record is not attached to an active HMRC business");
       const recordInput = parseDigitalRecordInput(
         { ...current, ...parsed.value },

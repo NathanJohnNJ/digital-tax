@@ -15,6 +15,12 @@ export PGSERVICEFILE=/etc/digital-tax-backup/pg_service.conf
 export PGSERVICE=digital-tax-backup
 export PGCONNECT_TIMEOUT=30
 
-exec restic backup --stdin-filename digital-tax.dump --stdin-from-command -- \
+restic backup --stdin-filename digital-tax.dump --stdin-from-command -- \
   pg_dump --format=custom --compress=0 --strict-names \
   --schema=public --schema=supabase_migrations --no-owner --no-password
+
+restic forget \
+  --keep-daily 35 \
+  --keep-weekly 8 \
+  --keep-monthly 12 \
+  --prune

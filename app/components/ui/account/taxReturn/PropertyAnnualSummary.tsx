@@ -20,6 +20,7 @@ export default function PropertyAnnualSummary({ nino, businessId, businessType, 
   const [current, setCurrent] = useState<unknown>();
   const [note, setNote] = useState('');
   const [checkConfirmed, setCheckConfirmed] = useState(false);
+  const [annualReconciliation, setAnnualReconciliation] = useState<unknown>();
   const attempt = useRef<{ payload: string; id: string } | null>(null);
 
   async function retrieve() {
@@ -91,6 +92,21 @@ export default function PropertyAnnualSummary({ nino, businessId, businessType, 
     catch (error) { setMessage(error instanceof Error ? error.message : 'Unable to retrieve the summary.'); }
     finally { setBusy(false); }
   }
+  async function reconcileAnnualFigures() {
+    setBusy(true);
+    setAnnualReconciliation(undefined);
+    try {
+      const clientData = await buildClientPayload();
+      const response = await fetch(route, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reconcile', clientData, nino, businessId, businessType, taxYear }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || 'Unable to reconcile annual figures.');
+      setAnnualReconciliation(body.reconciliation);
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Unable to reconcile annual figures.'); }
+    finally { setBusy(false); }
+  }
   async function reconcile(submissionId: string, decision: 'received' | 'not-received') {
     setBusy(true);
     try {
@@ -120,9 +136,15 @@ export default function PropertyAnnualSummary({ nino, businessId, businessType, 
     <div className="mt-4 flex flex-wrap gap-3">
       <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await loadHistory(); } catch (error) { setMessage(error instanceof Error ? error.message : 'Unable to load history.'); } finally { setBusy(false); } }} className="rounded-lg border border-blue-500 px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50">Show annual submission history</button>
       <button type="button" disabled={busy} onClick={checkCurrent} className="rounded-lg border border-blue-500 px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50">Retrieve current HMRC annual summary</button>
+      <button type="button" disabled={busy} onClick={reconcileAnnualFigures} className="rounded-lg border border-blue-500 px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50">Reconcile annual figures</button>
     </div>
     <p className="my-3 text-sm text-gray-700">Check HMRC and independent evidence before resolving an uncertain attempt. Matching figures alone do not prove which attempt was received.</p>
     {current !== undefined && <pre className="mt-2 overflow-auto text-sm text-gray-700">{JSON.stringify(current, null, 2)}</pre>}
+    {annualReconciliation !== undefined && <details className="mt-3" open>
+      <summary className="cursor-pointer font-semibold">Annual reconciliation — quarterly and saved records</summary>
+      <p className="mt-2 text-sm text-gray-700">This is an evidence comparison only. Supplementary property values and annual adjustments are not inferred; review the shown payloads and their explanations.</p>
+      <pre className="mt-2 overflow-auto text-sm text-gray-700">{JSON.stringify(annualReconciliation, null, 2)}</pre>
+    </details>}
     {history && (history.length === 0 ? <p>No annual attempts recorded here.</p> : history.map((entry) => <div key={entry.submissionId} className="border-t border-sky-100 py-3 text-sm text-gray-700">
       <p>{entry.outcome} — HMRC status {entry.hmrcStatus ?? 'unknown'}</p>
       <details><summary className="cursor-pointer font-semibold">Saved payload</summary><pre className="overflow-auto">{JSON.stringify(entry.payload, null, 2)}</pre></details>

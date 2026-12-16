@@ -56,6 +56,7 @@ This is the single checklist for testing and verification moved from the [implem
 **Prerequisites:** Implement the feature being tested first. Unit/component and mocked-route tests can run together; use isolated database fixtures for the real-database checks.
 
 - [x] Maintain targeted automated tests for existing quarterly submission/history, annual summary and relevant API validation behavior.
+- [x] Add focused annual reconciliation and delta tests for HMRC cumulative versus quarterly snapshot versus saved-record payload evidence. These are mocked/unit/component checks; live Sandbox and production behavior are not verified.
 - [x] Cover record-export pagination, user scoping, serialization/escaping and failure handling with mocked database responses. Database-fixture verification remains open.
 - [x] Cover dynamic Sandbox obligation request headers and selected-year parameters, plus out-of-order responses and error states in the obligation components. These are mocked tests; the live Sandbox check remains open.
 - [x] Cover allowlisted Sandbox test-user tools, their production-mode opt-in, application-token requests and relevant failure responses with automated mocks.
@@ -179,7 +180,7 @@ Use this matrix to organise the open cases above. Record each route's result sep
 | Quarterly and final-declaration obligations | Selected year and returned periods/links, open/fulfilled/missing cases, invalid input and upstream errors. | After business selection; read-only checks before submission. |
 | Quarterly submission and history | Supported tax-year schemas, submitted period or cumulative values, retrieval, errors, retries and uncertain outcomes. | After obligations; record-derived cases also require saved totals and snapshots. |
 | Annual summaries and BSAS | Retrieve, prefill, submit and amend; empty/invalid data, adjustments, allowances and errors. | After annual and BSAS features are implemented; use the relevant business and year. |
-| Losses, calculations and final declaration | Supported claims, calculation lifecycle, incomplete data, errors, finalisation and amendments. | After their respective features exist; perform finalisation only after its prerequisite data and reviews. |
+| Losses, calculations and final declaration | Supported claims, calculation lifecycle, incomplete data, errors, finalisation and amendments. | Losses v7.0 route/schema and UI tests are being added; HMRC Sandbox and production checks remain required. Calculations and final declaration remain after their prerequisite features. |
 
 ## 5. Fraud-prevention headers - 0/2 COMPLETED
 

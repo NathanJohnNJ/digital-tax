@@ -3,6 +3,7 @@ import AnnualSummary from '@/app/components/ui/account/taxReturn/AnnualSummary';
 import BusinessSourceSummary from '@/app/components/ui/account/taxReturn/BusinessSourceSummary';
 import AccountingType from '@/app/components/ui/account/taxReturn/AccountingType';
 import PropertyAnnualSummary from '@/app/components/ui/account/taxReturn/PropertyAnnualSummary';
+import Losses from '@/app/components/ui/account/taxReturn/Losses';
 import { isIsoDate } from '@/app/api/utils/hmrcValidation';
 
 export default async function Page({
@@ -43,6 +44,10 @@ export default async function Page({
         {(selectedType === 'self-employment' || selectedType === 'uk-property' || selectedType === 'foreign-property')
           && selectedNino && selectedBusiness && taxYear && startYear !== undefined && startYear >= 2025 && (
             <BusinessSourceSummary key={`bsas:${selectedNino}:${selectedBusiness}:${selectedType}:${taxYear}`} nino={selectedNino} businessId={selectedBusiness} businessType={selectedType} taxYear={taxYear} />
+          )}
+        {(selectedType === 'self-employment' || selectedType === 'uk-property' || selectedType === 'foreign-property')
+          && selectedNino && selectedBusiness && taxYear && (
+            <Losses key={`losses:${selectedNino}:${selectedBusiness}:${taxYear}`} nino={selectedNino} businessId={selectedBusiness} taxYear={taxYear} />
           )}
       </div>
     </div>

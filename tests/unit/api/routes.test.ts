@@ -7,6 +7,7 @@ import { POST as businessDetailsPost } from '../../../app/api/hmrc/userRestricte
 import { POST as businessListPost } from '../../../app/api/hmrc/userRestrictedAuth/businessList/route';
 import { POST as recordsImportPost } from '../../../app/api/records/import/route';
 import { GET as recordsExportGet } from '../../../app/api/records/export/route';
+import { GET as recordsListGet } from '../../../app/api/records/route';
 import { GET as databaseGet, POST as databasePost } from '../../../app/api/db/route';
 import { GET as cookiesGet, POST as cookiesPost } from '../../../app/api/cookies/route';
 import { cookies } from 'next/headers';
@@ -58,6 +59,29 @@ describe('API route handlers', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('filters digital records by tax year, business, category, type, and archive status', async () => {
+    const businessId = '123e4567-e89b-42d3-a456-426614174000';
+    const response = await recordsListGet(new NextRequest(
+      `http://localhost/api/records?businessId=${businessId}&taxYear=2026-27&recordType=expense&category=other&status=archived&q=invoice&limit=20&offset=0`,
+    ));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ records: [], nextOffset: null });
+    expect(queryMock).toHaveBeenCalledWith(
+      expect.stringContaining('r.archived_at IS NOT NULL'),
+      ['123', '2026-04-06', '2027-04-05', businessId, 'expense', 'other', '%invoice%', 21, 0],
+    );
+  });
+
+  it('rejects invalid record filters before querying the database', async () => {
+    const response = await recordsListGet(new NextRequest(
+      'http://localhost/api/records?status=deleted&taxYear=2026-27&fromDate=2026-04-06',
+    ));
+
+    expect(response.status).toBe(400);
+    expect(queryMock).not.toHaveBeenCalled();
   });
 
   it('builds the quarterly HMRC request from the selected tax year', async () => {

@@ -22,10 +22,10 @@ describe('account navigation', () => {
     expect(linkUrl.searchParams.get('businessId')).toBe('XBIS123');
   });
 
-  it('links to the record import screen', () => {
+  it('links to the digital records workspace', () => {
     render(<NavLinks />);
 
-    const importUrl = new URL(screen.getByRole('link', { name: 'Import records' }).getAttribute('href')!, 'http://localhost');
-    expect(importUrl.pathname).toBe('/account/records/import');
+    const recordsUrl = new URL(screen.getByRole('link', { name: 'Digital records' }).getAttribute('href')!, 'http://localhost');
+    expect(recordsUrl.pathname).toBe('/account/records');
   });
 });

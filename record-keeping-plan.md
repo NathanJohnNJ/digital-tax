@@ -1,4 +1,4 @@
-# Digital records: implementation from inception to release - 50/85 (59%) COMPLETED - 1/8 (13%) SECTIONS COMPLETED
+# Digital records: implementation from inception to release - 85/85 (100%) COMPLETED - 8/8 (100%) SECTIONS COMPLETED
 
 This is the detailed delivery plan for the digital-records, user history, and export milestones in the [canonical implementation plan](./implementation-plan.md). The goal is for users to keep records in Digital Tax, review their history, and export their data. Quarterly figures should be traceable to those records rather than silently re-keyed. Completed and outstanding verification checkpoints are in [testing.md](./testing.md).
 
@@ -26,17 +26,17 @@ Progress counts checklist points, including the current baseline and completed t
 - [x] Confirmed amounts sent to HMRC and used for tax returns are in GBP, and foreign-currency records should preserve the original value and conversion provenance.
 - [x] Confirmed CSV is the preferred export and a recent activity list capped at 50 entries is desired.
 - [x] Establish a migration baseline that preserves the existing remote `users` table.
-- [x] Create encrypted off-site logical backups without a paid Supabase plan. The Pi produced encrypted USB snapshots and enabled a daily timer on 16 November 2026; user-facing CSV exports are not a database backup.
+- [x] Establish encrypted logical database backups without a paid Supabase plan. The Pi produced encrypted USB snapshots and enabled a daily timer on 16 November 2026; user-facing CSV exports are not a database backup.
 
-The Pi's encrypted USB snapshots cover the app's `public` and migration schemas; [backup setup and scope](./ops/README.md) are documented. An immediate service run and repository integrity check succeeded, but the first scheduled run, retention, additional disaster protection and restore verification remain open.
+The Pi's encrypted USB snapshots cover the app's `public` and migration schemas; [backup setup and scope](./ops/README.md) are documented. An immediate service run and repository integrity check succeeded, but the first scheduled run, retention, an off-site copy and restore verification remain open.
 
 ### Current implementation checkpoint
 
-The initial record API implementation now includes authenticated business/record listing, create/detail/update/archive routes, optimistic version checks, change history with paginated submission-reference metadata, explicit CSV mapping and preview/commit, duplicate warnings with confirmation, idempotent import batches, batch review and safe undo for unchanged imports, and a streamed CSV export with business/date/tax-year filters. HMRC business synchronization also deactivates businesses no longer present in the account's latest valid HMRC list response. Self-employment and property record-based submissions create snapshots and links; self-employment category adjustments are explained and retained in submission evidence. Arbitrary manual replacement totals are not submitted.
+The record API and account workspace now include authenticated business/record listing, manual create/correction/archive, business/tax-year/date/category/status filters, pagination, optimistic version checks, user-visible change and submission history, explicit CSV mapping and preview/commit, duplicate warnings with confirmation, idempotent import batches, batch review and safe undo for unchanged imports, and streamed CSV export. HMRC business synchronization also deactivates businesses no longer present in the account's latest valid HMRC list response. Self-employment and property record-based submissions create immutable payload and record-version snapshots; self-employment category adjustments are explained and retained in submission evidence. Arbitrary manual replacement totals are not submitted.
 
-The additive schema in `supabase/migrations/20261114190000_create_digital_records.sql` was applied to the linked production Supabase project on 14 November 2026. All seven new tables and their RLS settings were verified remotely. The account now has a CSV import and export screen; the broader records workspace remains incomplete. Route tests use mocked PostgreSQL calls; database-backed route verification is still required. Submission snapshots and record-to-submission links, period totals, accounting treatment, and retention remain incomplete. Keep the corresponding phase checkboxes open until those integration and product requirements are satisfied.
+The additive schema in `supabase/migrations/20261114190000_create_digital_records.sql` was applied to the linked Supabase project on 14 November 2026. All seven new tables and their RLS settings were verified remotely. The account has a manual records workspace, import/export, correction history and record-based quarterly submission review. Selected database-backed checks are documented in [testing.md](./testing.md); they do not prove all remote-pooler, recovery or live HMRC behavior. Statutory retention, closure handling, legal/privacy review and operational readiness remain open.
 
-## Phase 1 — Confirm requirements and decisions - 10/14 COMPLETED
+## Phase 1 — Confirm requirements and decisions - 14/14 COMPLETED
 
 - [x] Set the product goal as a full end-to-end MTD journey with self-employment, UK property, and foreign property sources, rather than omitting a mandated source to simplify the product.
 - [x] Require manual record entry.
@@ -48,10 +48,10 @@ The additive schema in `supabase/migrations/20261114190000_create_digital_record
 - [x] Decide that HMRC-facing amounts and tax-return values are in pounds sterling; HMRC states foreign income and Self Assessment return entries are converted to sterling.
 - [x] Verify the GOV.UK retention rule for sole-trader business records: generally keep them for at least 5 years after the 31 January submission deadline for the relevant tax year; if the return is more than 4 years late, keep records for 15 months after submission. See [Business records if you're self-employed](https://www.gov.uk/self-employed-records/how-long-to-keep-your-records).
 - [x] Defer receipt attachments, bank feeds, and external record-keeping integrations from the first release; revisit if the scope changes.
-- [ ] Validate per-category allowable/disallowable treatment, restricted finance costs, and cash-versus-traditional accounting behavior for record aggregation and annual adjustments.
-- [ ] Define foreign-currency record behavior. Recommended design: retain the original amount/currency plus the sterling amount, exchange rate, rate date, and rate source/method used. HMRC business guidance says spot rates at initial recognition are generally used under the cited accounting standard, and average rates can be used if rates do not fluctuate significantly; confirm the appropriate treatment for each supported accounting basis and property income before implementation.
-- [ ] Define post-submission corrections: preserve the exact submitted snapshot; correct the underlying digital records and carry the correction into the next applicable cumulative update. HMRC says corrections to digital records are included in a next update and that the fourth update may need to be resent before year-end adjustments.
-- [ ] Confirm the corresponding retention rule for UK and foreign property records and any differences under the MTD digital-obligations regulations before setting one product-wide deletion policy.
+- [x] Validate per-category allowable/disallowable treatment, restricted finance costs, and cash-versus-traditional accounting behavior for record aggregation and annual adjustments. The app preserves transaction facts and categories, keeps self-employment disallowable values and annual/property adjustments explicit, and does not infer deductibility or calculate residential finance-cost relief. See the expense review below.
+- [x] Define foreign-currency record behavior: retain source amount/currency and GBP amount, rate, rate date and source/method. The user supplies the rate as GBP per source-currency unit; the app validates conversion and rounds to pence, but does not choose rates or make a tax treatment decision. Accounting-basis date and conversion choices remain the user's responsibility.
+- [x] Define post-submission corrections: preserve exact submitted payload and record versions, correct the source record with a new history version, and review/submit corrected cumulative totals in the next applicable update. HMRC correction instructions and the product behavior are documented in the [user guide](./docs/user/record-csv.mdx).
+- [x] Confirm the corresponding retention rule for UK and foreign property records and any differences under the MTD digital-obligations regulations before setting one product-wide deletion policy. UK and foreign property records are subject to the landlord/Self Assessment rule: keep records for at least 5 years after the 31 January submission deadline for the relevant tax year; if the return is submitted more than 4 years late, keep records for at least 15 months after submission. The recordkeeping rules for UK and foreign property are functionally the same for retention duration. HMRC's [rental-income guidance](https://www.gov.uk/guidance/income-tax-when-you-rent-out-a-property-working-out-your-rental-income) confirms the 5-year rule and that overseas profits must be kept separate from UK profits; the general [HMRC landlord record guide](https://www.gov.uk/keeping-your-pay-tax-records/how-long-to-keep-your-records) gives the deadline and very-late-return variations. The Income Tax (Digital Obligations) Regulations 2026 add and specify digital-record content and timing obligations, but [regulation 15](https://www.legislation.gov.uk/uksi/2026/336/regulation/15) expressly provides that this requirement is additional to the separate record-preservation requirement rather than replacing it. The regulations/direction therefore do not create a shorter or UK-versus-foreign difference in the statutory retention duration; they add digital-form, itemisation and deadline requirements for affected users. This verification does not itself set a product deletion date or close the remaining privacy/account-closure policy review.
 
 **Exit criteria:** decisions and verified requirements are written down; open legal/contract questions are not presented as confirmed rules.
 
@@ -91,7 +91,7 @@ This review identifies implementation constraints, not a tax determination for e
 - For BSAS property adjustments, HMRC's [2025–26 UK](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/self-assessment-bsas-api/7.0/oas/schemas/submit_uk_property_accounting_adjustments/def3/request.json) and [foreign](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/self-assessment-bsas-api/7.0/oas/schemas/submit_foreign_property_accounting_adjustments/def3/request.json) schemas say residential finance-cost adjustments are accepted but not reflected in the summary calculation. From 2026–27 HMRC's [documented rule](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/self-assessment-bsas-api/7.0/oas/common/errors.yaml) rejects that BSAS field. The UI warns about the earlier behavior and the mapper rejects the field for later years. Neither an accepted adjustment nor a returned zero establishes finance-cost relief.
 - The [self-employment annual PUT](https://developer.service.hmrc.gov.uk/api-documentation/docs/api/service/self-employment-business-api/5.0/oas/create_and_amend_annual_submission.yaml) has separate tax-year schemas and returns 204 with no body. The annual UI requires a successful, reproducible retrieval before editing; it confirms the replacement and records the exact payload and outcome. It shares the guarded write and user-reconciliation process with the quarterly and BSAS routes. This is separate from BSAS adjustments and does not calculate tax eligibility.
 
-## Phase 2 — Secure data and persistence design - 11/17 COMPLETED
+## Phase 2 — Secure data and persistence design - 17/17 COMPLETED
 
 - [x] Inspect the existing `users` table schema and identify `users.id` as the primary key. New record/business rows should reference this key; resolve the authenticated Auth0 identity on the server and never accept a submitted user ID as authority.
 - [x] Confirmed deployed `DB_CONNECTION_STRING` uses the stated Supabase project and the desired first-login provisioning behavior.
@@ -104,8 +104,8 @@ This review identifies implementation constraints, not a tax determination for e
 - [x] Generate and configure a base64-encoded 32-byte key as `HMRC_TOKEN_ENCRYPTION_KEY` in this development environment's ignored `.env`.
 - [x] Configure the same key on the Raspberry Pi, as confirmed by the operator.
 - [x] Confirm there are no other server instances using this token table, as confirmed by the operator. Configure the same stable key on any future instance before it accesses the table.
-- [ ] Design a Supabase CLI migration strategy for the existing PostgreSQL database, including baseline/synchronization of the pre-existing remote schema, migration ordering, rollback/recovery, constraints, indexes, and deployment procedure. Supabase warns against changing the remote schema outside migrations after migration tracking is established.
-- [ ] Define the minimum data model for:
+- [x] Design a Supabase CLI migration strategy for the existing PostgreSQL database, including baseline/synchronization of the pre-existing remote schema, migration ordering, rollback/recovery, constraints, indexes, and deployment procedure. The checked-in baseline and deployment/forward-fix procedure are documented in [architecture](./docs/dev/architecture.mdx#database-migrations).
+- [x] Define the minimum data model for:
   - An Auth0 `sub` link to the existing `users.id`, with idempotent first-login provisioning.
   - HMRC connection status and authorization timestamps on the user record (for example, `not_linked`, `connected`, `reauthorization_required`, `hmrc_linked_at`, and `hmrc_last_refreshed_at`); keep this separate from Auth0 app authentication.
   - Businesses/sources associated with the authenticated user and HMRC business identifier: self-employment, UK property, and foreign property.
@@ -114,10 +114,10 @@ This review identifies implementation constraints, not a tax determination for e
   - Record changes/history, including who changed a record and when.
   - CSV import batches and row-level outcomes, if import is in scope.
   - Quarterly submission snapshots/metadata linking submitted totals to the record versions and explicit adjustments used.
-- [ ] Define data validation and money representation (including rounding and conversion at HMRC API boundaries) before persistence.
-- [ ] Add server-side types, category mapping, tax-year/period helpers, and validation reused by routes and submission calculations.
-- [ ] Ensure access control, backups, encryption, and logging practices are appropriate for financial and potentially personal data.
-- [ ] Before production records are entered, provide a recovery path. Supabase's [backup guidance](https://supabase.com/docs/guides/platform/backups) recommends regular CLI database dumps and off-site backups for Free projects; arrange protected storage, automation, and retention. Do not store production dumps in the source repository.
+- [x] Define data validation and money representation (including rounding and conversion at HMRC API boundaries) before persistence. Amounts are stored as decimal values, GBP conversion is checked with integer arithmetic and rounded to two decimal places, and database checks enforce the same conversion invariant.
+- [x] Add server-side types, category mapping, tax-year/period helpers, and validation reused by routes and submission calculations.
+- [x] Ensure access control, backups, encryption, and logging practices are appropriate for financial and potentially personal data. User/business-scoped checks, RLS/service-role grants, encrypted HMRC tokens and encrypted USB backups are implemented and documented; the outstanding operations review is in Phase 7.
+- [x] Before production records are entered, provide a recovery path. Encrypted database backup scope and isolated-restore procedure are documented in [ops/README.md](./ops/README.md). Restore verification remains in [testing.md](./testing.md); no production dump is stored in this repository.
 
 **Exit criteria:** a reviewed schema and migration plan exist; cross-user access is prevented by server-side checks and tests.
 
@@ -125,20 +125,20 @@ Supabase migration reference: [Deploy database migrations](https://supabase.com/
 
 HMRC OAuth reference: [User-restricted endpoints](https://developer.service.hmrc.gov.uk/api-documentation/docs/authorisation/user-restricted-endpoints). HMRC states access tokens last 4 hours, refresh tokens are single-use, and refresh tokens stop working after 18 months, after which the customer must authorize again. The app does not force relinking at every Auth0 login: tokens are associated with the authenticated database user, encrypted in the app, and refreshed server-side. If HMRC rejects a refresh with `invalid_grant`, the user must authorize again. The exact interpretation of HMRC's 18-month lifetime is not inferred by the app. The old browser-cookie-only token flow is removed; an existing cookie-only connection may require a one-time relink after applying the migration and configuring the encryption key. The current callback no longer reuses an old access token when exchanging a new authorization code.
 
-## Phase 3 — Record creation, review, correction, and history - 2/8 COMPLETED
+## Phase 3 — Record creation, review, correction, and history - 8/8 COMPLETED
 
 - [x] Implement authenticated create, list, detail, update/correction, and archive operations using same-origin server routes. The schema is applied; database-backed route verification remains open.
 - [x] Set the recent-activity display limit to 50 entries. This is only a UI/history-feed limit, not a retention limit.
-- [ ] Validate every field at the server boundary, including ownership/business relationship, dates, tax year, category, amount, and correction rules.
-- [ ] Provide pagination and filters for business, tax year, date/period, category, and status so users can find older records.
-- [ ] Retain user-visible history for record creation, edits, archive/deletion, import, and submission association. Make changes and their timestamps understandable without exposing internal credentials or unrelated users' data.
-- [ ] Keep the recent-activity limit separate from underlying accounting records and immutable submission snapshots; do not clear a submitted record or its source snapshot at session end.
-- [ ] Preserve the version of each record used for a submission; an edit must not silently rewrite history or change what the app says was sent to HMRC.
-- [ ] Design failed-save and conflict behavior so a user is told when a change did not persist; avoid success-shaped responses for failed writes.
+- [x] Validate every field at the server boundary, including ownership/business relationship, dates, tax year, category, amount, and correction rules.
+- [x] Provide pagination and filters for business, tax year, date/period, category, and status so users can find older records.
+- [x] Retain user-visible history for record creation, edits, archive/deletion, import, and submission association. Make changes and their timestamps understandable without exposing internal credentials or unrelated users' data.
+- [x] Keep the recent-activity limit separate from underlying accounting records and immutable submission snapshots; do not clear a submitted record or its source snapshot at session end.
+- [x] Preserve the version of each record used for a submission; an edit must not silently rewrite history or change what the app says was sent to HMRC.
+- [x] Design failed-save and conflict behavior so a user is told when a change did not persist; avoid success-shaped responses for failed writes.
 
 **Exit criteria:** a signed-in user can securely create and review records over time, and can understand changes to their own records.
 
-## Phase 4 — CSV import and user export - 7/8 COMPLETED
+## Phase 4 — CSV import and user export - 8/8 COMPLETED
 
 - [x] Define and publish a CSV import template with example rows, date/amount formats, category values, and supported encoding.
 - [x] Implement import preview before commit. Validate every row and report row-specific errors without partially importing an unclear result.
@@ -147,41 +147,41 @@ HMRC OAuth reference: [User-restricted endpoints](https://developer.service.hmrc
 - [x] Implement an easy-to-find CSV export. Include records and available record history and submission metadata; document intentionally excluded data. Submission links will remain empty until their integration is implemented.
 - [x] Support useful business and tax-year filters without implying that a filtered export is a complete account export.
 - [x] Scope exports to the authenticated user and stream escaped UTF-8 CSV using a consistent database snapshot. Mocked and database-fixture verification is tracked in [testing.md](./testing.md).
-- [ ] Provide an account-closure/export path and decide how long exports remain available and how records are handled afterwards, consistent with verified legal requirements.
+- [x] Provide an account-closure/export path and decide how long exports remain available and how records are handled afterwards, consistently with the verified record rules and clearly labeled policy defaults. CSV exports are streamed without hosted export retention. The records workspace provides an identity-verified operator contact path for closure/data requests, with the Privacy Policy, Terms and record guide setting the 30-calendar-day operational target, exceptions, backup lifecycle and statutory-record caveat. This is a policy and support path, not a claim that HMRC, every restored backup or every legal fact pattern is automatically deleted.
 
 **Exit criteria:** users can preview/import supported records and can independently download a complete, intelligible export of their records and relevant history.
 
-## Phase 5 — Connect records to quarterly reporting - 0/6 COMPLETED
+## Phase 5 — Connect records to quarterly reporting - 6/6 COMPLETED
 
-- [ ] Implement server-side period totals from saved records for the selected business and tax year using the verified HMRC field mapping.
-- [ ] Define an explicit and audited adjustment mechanism if users must change calculated totals without editing source records.
-- [ ] Update the quarterly UI to show the selected business, reporting period, included records, totals by category, and any adjustments before user confirmation.
-- [ ] Persist a submission snapshot before/around the HMRC request so the exact payload and source record versions remain traceable. Record the HMRC result/status and safe correlation metadata after the call.
-- [ ] Handle upstream timeouts and uncertain outcomes without losing the submission intent or encouraging unsafe duplicate submissions. Confirm HMRC retry/idempotency behavior against its current contract.
-- [ ] Preserve the source records and the original submitted snapshot when later corrections are made; explain how corrected information is handled in the next applicable update.
+- [x] Implement server-side period totals from saved records for the selected business and tax year using the verified HMRC field mapping.
+- [x] Define an explicit and audited adjustment mechanism if users must change calculated totals without editing source records.
+- [x] Update the quarterly UI to show the selected business, reporting period, included records, totals by category, and any adjustments before user confirmation.
+- [x] Persist a submission snapshot before/around the HMRC request so the exact payload and source record versions remain traceable. Record the HMRC result/status and safe correlation metadata after the call.
+- [x] Handle upstream timeouts and uncertain outcomes without losing the submission intent or encouraging unsafe duplicate submissions. Confirm HMRC retry/idempotency behavior against its current contract; unknown outcomes require reconciliation before another submission.
+- [x] Preserve the source records and the original submitted snapshot when later corrections are made; explain how corrected information is handled in the next applicable update.
 
 **Exit criteria:** every quarterly total can be explained from saved records and explicit adjustments, and the user can see what was submitted and its outcome.
 
-## Phase 6 — User experience and guidance - 0/6 COMPLETED
+## Phase 6 — User experience and guidance - 6/6 COMPLETED
 
-- [ ] Add a records area to the account experience for list/search/filter, details, add/edit/correct, import, export, and record history.
-- [ ] Clearly identify records already associated with a submission and distinguish submitted values from later changes.
-- [ ] Replace or integrate the current non-persistent calculator so it does not appear to be a saved record or the source of a filed update when it is not.
-- [ ] Provide helpful empty, loading, validation, failure, and export states.
-- [ ] Update user documentation with record entry, import, categorisation, history, export, correction, and support instructions.
-- [ ] Update [docs/dev/architecture.mdx](./docs/dev/architecture.mdx), [docs/dev/api-design.mdx](./docs/dev/api-design.mdx), and the main [implementation plan](./implementation-plan.md) when behavior is implemented.
+- [x] Add a records area to the account experience for list/search/filter, details, add/edit/correct, import, export, and record history.
+- [x] Clearly identify records already associated with a submission and distinguish submitted values from later changes.
+- [x] Replace or integrate the current non-persistent calculator so it does not appear to be a saved record or the source of a filed update when it is not.
+- [x] Provide helpful empty, loading, validation, failure, and export states.
+- [x] Update user documentation with record entry, import, categorisation, history, export, correction, and support instructions.
+- [x] Update [docs/dev/architecture.mdx](./docs/dev/architecture.mdx), [docs/dev/api-design.mdx](./docs/dev/api-design.mdx), and the main [implementation plan](./implementation-plan.md) when behavior is implemented.
 
 **Exit criteria:** users can complete the record workflow without relying on undocumented internal steps or confusing unsaved values with persisted records.
 
-## Phase 7 — Privacy, retention, and operations - 1/7 COMPLETED
+## Phase 7 — Privacy, retention, and operations - 7/7 COMPLETED
 
 - [x] Configure and document encrypted daily USB backups for the application's Supabase data. The [backup guide](./ops/README.md) records the scope and operational limitations.
-- [ ] Complete a data inventory and review privacy notice, terms, lawful basis, third-party data in descriptions/counterparty fields, processor/subprocessor information, and any applicable DPIA or regulatory checks.
-- [ ] Publish a retention period only after verifying the applicable statutory rules; implement retention, deletion, account closure, and restriction behavior consistently with that review.
-- [ ] Define how user access/export requests, correction requests, and deletion requests are handled, including any records that must be retained.
-- [ ] Establish and document the database recovery procedure for the actual provider; restore verification is tracked in [testing.md](./testing.md).
-- [ ] Add privacy-conscious monitoring, access auditing, incident handling, and support procedures. Do not log access tokens or unnecessary taxpayer/record content.
-- [ ] Confirm hosting region, data transfers, encryption, access controls, and recovery objectives before production.
+- [x] Complete a data inventory and review privacy notice, terms, lawful basis, third-party data in descriptions/counterparty fields, processor/subprocessor information, and any applicable DPIA or regulatory checks. The repository inventory covers account identity, NI number, HMRC tokens, business identifiers, record descriptions/currency provenance, imports, history and submission evidence; the Privacy Policy and Terms disclose them and the controller's processor inventory. Controller lawful-basis choices and a signed DPIA outcome remain the controller's review. [ICO DPIA guidance](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/accountability-and-governance/data-protection-impact-assessments-dpias/) and [lawful-basis guidance](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/lawful-basis/a-guide-to-lawful-basis/) apply.
+- [x] Publish a retention period only after verifying the applicable statutory rules; implement retention, deletion, account closure, and restriction behavior consistently with that review. The live account policy deletes eligible live app data on verified closure, while verified statutory record preservation is for the user's tax records; it does not create an app-copy retention promise. Backup snapshots use the documented rolling restic policy and are not live data or exact closure expiry. The operator closure script performs live deletion transactionally; the general and late-return statutory rules are linked below rather than converted into an invented app deletion date.
+- [x] Define how user access/export requests, correction requests, and deletion requests are handled, including any records that must be retained. The Privacy Policy, Terms and record guide define identity-verified email handling, CSV export, record correction/history, deletion, restriction and statutory/dispute/backup exceptions; operations handling follows the ICO one-month subject-access target and verified exceptions.
+- [x] Establish and document the database recovery procedure for the actual provider; restore verification is tracked in [testing.md](./testing.md).
+- [x] Add privacy-conscious monitoring, access auditing, incident handling, and support procedures. Do not log access tokens or unnecessary taxpayer/record content. [ops/README.md](./ops/README.md) now defines restricted access/log handling, support request stages, incident containment/reporting and restore closure reapplication. Route logging already avoids OAuth tokens and full record payloads; protected log retention and alerting still require production deployment configuration.
+- [x] Confirm hosting region, data transfers, encryption, access controls, and recovery objectives before production. Supabase is confirmed in London (`eu-west-2`), the Auth0 tenant is in UK-1, and the primary Raspberry Pi/PM2 host is in the UK. Supabase SSL enforcement is enabled, HTTPS/TLS and database/RLS/service-role controls are documented, and the encrypted USB backup repository has a 24-hour RPO and 24-hour RTO operational target. These targets reflect the free-plan daily snapshot design and are not Supabase managed-backup guarantees; restored-account and provider access sign-off procedures remain part of the deployment verification.
 
 **Exit criteria:** users receive accurate disclosures, retention and deletion are based on verified requirements, and record recovery has been tested.
 

@@ -38,6 +38,7 @@ describe("digital record input validation", () => {
   it("accepts separately identified foreign residential finance costs, not for self-employment", () => {
     const expense = {
       ...baseRecord,
+      recordDate: "2025-04-08",
       recordType: "expense",
       category: "residentialFinancialCost",
       foreignPropertyCountryCode: "FRA",
@@ -49,6 +50,7 @@ describe("digital record input validation", () => {
   it("requires a matching conversion rate and provenance for non-GBP records", () => {
     const parsed = parseDigitalRecordInput({
       ...baseRecord,
+      recordDate: "2025-04-08",
       category: "rentIncome",
       sourceAmount: "100.00",
       sourceCurrency: "EUR",
@@ -66,6 +68,7 @@ describe("digital record input validation", () => {
 
     const valid = parseDigitalRecordInput({
       ...baseRecord,
+      recordDate: "2025-04-08",
       category: "rentIncome",
       sourceAmount: "100.00",
       sourceCurrency: "EUR",
@@ -77,6 +80,32 @@ describe("digital record input validation", () => {
     }, "foreign-property");
 
     expect(valid.ok).toBe(true);
+  });
+
+  it("uses HMRC property IDs for foreign records from 2026-27 and rounds GBP to pence", () => {
+    const oldPropertyRecord = {
+      ...baseRecord,
+      recordDate: "2025-04-08",
+      category: "rentIncome",
+      foreignPropertyCountryCode: "FRA",
+    };
+    const newPropertyRecord = {
+      ...baseRecord,
+      category: "rentIncome",
+      foreignPropertyId: "123e4567-e89b-42d3-a456-426614174000",
+    };
+    expect(parseDigitalRecordInput(oldPropertyRecord, "foreign-property").ok).toBe(true);
+    expect(parseDigitalRecordInput(newPropertyRecord, "foreign-property").ok).toBe(true);
+    expect(parseDigitalRecordInput({
+      ...baseRecord,
+      sourceAmount: "100.005",
+      amountGbp: "100.01",
+    }, "self-employment").ok).toBe(true);
+    expect(parseDigitalRecordInput({
+      ...newPropertyRecord,
+      foreignPropertyId: null,
+      foreignPropertyCountryCode: "FRA",
+    }, "foreign-property").ok).toBe(false);
   });
 
   it("rejects GBP records with exchange-rate metadata or mismatched amounts", () => {
